@@ -1145,6 +1145,7 @@ function infDb(x) {
   else if (/TVCC/.test(t)) { cap = 7; sigla = "TVCC"; }
   else if (/EVAC|VIVALDI|TUTONDO/.test(t)) { cap = 7; sigla = "EVAC"; }
   else if (/SPAZI.?CALMI/.test(t)) { cap = 7; sigla = "SPAZ"; }
+  else if (/SPEGN?IM|ESTINZ/.test(t)) { cap = 7; sigla = "SPE"; }
   return { cap: x.capInf !== undefined && x.capInf !== null && x.capInf !== "" ? +x.capInf : x.capInf === "" ? "" : cap, sigla: x.sigla || sigla || String(x.nome).slice(0, 4).toUpperCase(),
     riconosciuto: !!(x.sigla || x.capInf || sigla) };
 }
@@ -1210,7 +1211,16 @@ function informativaWordDialogo() {
           const avvisoTe = te && o.te && o.te !== te ? ` <span class="bad">⚠ riferimento ${esc(o.te)} diverso da ${esc(te)}</span>` : "";
           const revW = num($("#inf-rev", b).value) || versDi(S.off);
           const avvisoV = (o.versione || 1) !== revW ? ` <span class="bad">⚠ è della versione ${o.versione || 1}, l'informativa è la revisione ${revTxt(revW)}</span>` : "";
-          const i = sp.findIndex((c, k) => $(`[data-isig="${k}"]`, b).value.trim().toUpperCase() === o.sigla && $(`[data-icap="${k}"]`, b).value);
+          let i = sp.findIndex((c, k) => $(`[data-isig="${k}"]`, b).value.trim().toUpperCase() === o.sigla && $(`[data-icap="${k}"]`, b).value);
+          // nessuna sigla uguale: il capitolo il cui nome inizia con la sigla (SPE → SPEGNIMENTO); sigla e capitolo dell'informativa si sistemano da soli
+          if (i < 0 && o.sigla) {
+            const k = sp.findIndex((c) => [c.nome, dbNome(c)].some((n) => String(n || "").toUpperCase().replace(/[^A-Z]/g, "").startsWith(o.sigla.replace(/[^A-Z]/g, ""))));
+            if (k >= 0) {
+              $(`[data-isig="${k}"]`, b).value = o.sigla;
+              if (!$(`[data-icap="${k}"]`, b).value) $(`[data-icap="${k}"]`, b).value = "7";
+              i = k;
+            }
+          }
           if (o.ragione && !$("#inf-rag", b).dataset.pdf) {
             const ind = OFF.indirizzoOracle(o.indirizzo);
             $("#inf-rag", b).value = o.ragione; $("#inf-via", b).value = ind.via; $("#inf-citta", b).value = ind.citta;
@@ -5456,4 +5466,4 @@ $("#file-backup").addEventListener("change", async (e) => {
 });
 
 // per i test automatici
-window.__app = { S, calcolaOfferta, opzCap, BIB, modificaRigaOfferta, fornitoriArt };
+window.__app = { S, calcolaOfferta, opzCap, BIB, modificaRigaOfferta, fornitoriArt, informativa: () => informativaWordDialogo() };
