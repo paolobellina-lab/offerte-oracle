@@ -1011,3 +1011,11 @@ th[data-filtro].filtrato::after { content: " ▼"; opacity: 1; color: #ffd76a; }
 tr.spalmata td { background: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(0,0,0,.025) 6px 12px); }
 tr.spalmata .desc, tr.spalmata .desc .d { color: var(--muted); }
 button.spalma-b { cursor: pointer; border: 0; font: inherit; font-size: .72rem; margin-top: 2px; }
+/* elenco offerte: gruppi per stato (testo scuro) */
+#lista-offerte tr.gruppo-off > td { cursor: pointer; padding: 9px 12px; font-size: .95rem; color: #1b1f23; user-select: none; border-top: 2px solid rgba(0,0,0,.15); }
+#lista-offerte tr.gruppo-lavorazione > td { background: #f3d58a; }
+#lista-offerte tr.gruppo-consegnata > td { background: #a9dcb5; }
+#lista-offerte tr.gruppo-lavorazione:hover > td { background: #ecc76a !important; }
+#lista-offerte tr.gruppo-consegnata:hover > td { background: #94d2a3 !important; }
+#lista-offerte tr.gruppo-off .muted { color: #3d4650; }
+#lista-offerte tr.gruppo-off .freccia { display: inline-block; width: 1em; }

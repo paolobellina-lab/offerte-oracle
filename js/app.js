@@ -492,7 +492,11 @@ function disegnaElencoOfferte() {
     if (parole.every((p) => tr.includes(p))) { nelleRighe.add(o.id); return true; }
     return false;
   });
-  $("#lista-offerte").innerHTML = lista.length ? lista.map((o) => {
+  // gruppi per stato, comprimibili (la scelta resta nel browser)
+  const GRUPPI = [["lavorazione", "In lavorazione"], ["consegnata", "Consegnate"]];
+  const chiusi = (() => { try { return new Set(JSON.parse(localStorage.getItem("off-gruppi-chiusi") || "[]")); } catch { return new Set(); } })();
+  const statoDi = (o) => (o.stato === "consegnata" ? "consegnata" : "lavorazione");
+  const rigaOff = (o) => {
     const t = totaliOfferta(o);
     const cons = o.stato === "consegnata";
     return `<tr class="cliccabile ${cons ? "off-consegnata" : "off-lavorazione"}" data-id="${esc(o.id)}">
@@ -505,6 +509,14 @@ function disegnaElencoOfferte() {
       <td class="nowrap"><select class="stato-off" data-stato="${esc(o.id)}" title="Stato dell'offerta">
         <option value="lavorazione" ${cons ? "" : "selected"}>In lavorazione</option><option value="consegnata" ${cons ? "selected" : ""}>Consegnata</option></select></td>
       <td class="nowrap"><button class="btn small" data-dup="${esc(o.id)}">Duplica</button></td></tr>`;
+  };
+  $("#lista-offerte").innerHTML = lista.length ? GRUPPI.map(([k, nome]) => {
+    const l = lista.filter((o) => statoDi(o) === k); if (!l.length) return "";
+    const chiuso = chiusi.has(k) && !parole.length; // con una ricerca i gruppi si aprono
+    const ven = l.reduce((x, o) => x + totaliOfferta(o).venduto, 0);
+    return `<tr class="gruppo-off gruppo-${k}" data-gruppo-off="${k}" title="Clic per ${chiuso ? "espandere" : "comprimere"}">
+        <td colspan="10"><span class="freccia">${chiuso ? "▸" : "▾"}</span> <b>${nome}</b> <span class="muted">· ${l.length} offert${l.length === 1 ? "a" : "e"} · ${euro(ven)}</span></td></tr>`
+      + (chiuso ? "" : l.map(rigaOff).join(""));
   }).join("") : `<tr><td colspan="10" class="vuoto">${S.offerte.length ? "Nessuna offerta trovata." :
     S.catalogo.length ? "Ancora nessuna offerta: crea la prima con “+ Nuova offerta”." :
     "Il database articoli è vuoto: vai in “Importa e aggiorna” e carica il file Excel."}</td></tr>`;
@@ -519,6 +531,11 @@ $("#lista-offerte").addEventListener("change", async (e) => {
 });
 $("#lista-offerte").addEventListener("click", (e) => {
   if (e.target.closest("[data-stato]")) return e.stopPropagation();
+  const gr = e.target.closest("[data-gruppo-off]");
+  if (gr) {
+    try { const ch = new Set(JSON.parse(localStorage.getItem("off-gruppi-chiusi") || "[]")); const k = gr.dataset.gruppoOff; if (ch.has(k)) ch.delete(k); else ch.add(k); localStorage.setItem("off-gruppi-chiusi", JSON.stringify([...ch])); } catch {}
+    return disegnaElencoOfferte();
+  }
   const dup = e.target.closest("[data-dup]");
   if (dup) { e.stopPropagation(); return duplica(S.offerte.find((o) => o.id === dup.dataset.dup)); }
   const tr = e.target.closest("tr[data-id]");
