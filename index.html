@@ -92,6 +92,15 @@
           title="Più parole: devono esserci tutte. Cerca in riferimento, cliente e codice cliente, capitoli e capitolati, codici, n° di ordinazione e descrizioni degli articoli">
         <button class="btn verde forte" id="nuova-offerta">+ Nuova offerta</button>
       </div>
+      <details class="card torta-box" id="torta-box">
+        <summary><b>Venduto per capitolo</b> <span class="muted small" id="torta-sint"></span></summary>
+        <div class="row" style="margin:10px 0;gap:10px;flex-wrap:wrap">
+          <select id="torta-cli" title="Cliente"><option value="">Tutti i clienti</option></select>
+          <select id="torta-stato" title="Stato"><option value="">Tutti gli stati</option><option value="lavorazione">In lavorazione</option><option value="consegnata">Consegnate</option></select>
+          <span class="muted small">Ultima revisione di ogni offerta; capitoli con lo stesso nome del database sommati insieme.</span>
+        </div>
+        <div class="torta-corpo" id="torta-corpo"></div>
+      </details>
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Famiglia (TF)</th><th>Riferimento · Lavoro</th><th>Cliente</th><th>Capitoli</th><th class="num">Righe</th><th class="num">Venduto</th><th class="num">Margine</th><th>Modificata</th><th>Stato</th><th></th></tr></thead>

@@ -456,6 +456,55 @@ $("#nuova-offerta").addEventListener("click", async () => {
 $("#cerca-offerte").addEventListener("input", disegnaElencoOfferte);
 $("#filtro-stato-off").addEventListener("change", disegnaElencoOfferte);
 $("#filtro-cli-off").addEventListener("change", disegnaElencoOfferte);
+/* Riquadro "Venduto per capitolo": torta del venduto di tutte le offerte (ultima revisione), filtrabile per cliente e stato. */
+const COLORI_TORTA = ["#3b78c2", "#e0832f", "#3f9a5b", "#c44b4b", "#8a63b8", "#2a9d9b", "#c9a227", "#d4679f", "#6b7c3a", "#7a8794", "#a8562b", "#4c5fb0"];
+const nomeCapTorta = (c) => String(dbNome(c) || "").toUpperCase().replace(/_/g, " ").replace(/\s*\(COPIA\)\s*/g, "").replace(/\s+/g, " ").trim() || "(senza nome)";
+function disegnaTorta() {
+  const box = $("#torta-box"); if (!box) return;
+  // tendina clienti: quelli che hanno offerte
+  { const sel = $("#torta-cli"), v = sel.value;
+    const ids = [...new Set(S.offerte.filter((o) => ultimaVersione(o)).map((o) => o.cliente || ""))];
+    const voci = ids.filter(Boolean).map((id) => [id, S.clienti.find((c) => c.id === id)?.nome || "(cliente eliminato)"]).sort((a, b) => a[1].localeCompare(b[1]));
+    sel.innerHTML = `<option value="">Tutti i clienti</option>` + voci.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("") + (ids.includes("") ? `<option value="__nessuno">— senza cliente —</option>` : "");
+    sel.value = [...sel.options].some((o) => o.value === v) ? v : ""; }
+  if (!box.open) { $("#torta-sint").textContent = ""; return; } // i conti solo a riquadro aperto
+  const cli = $("#torta-cli").value, stato = $("#torta-stato").value;
+  const offerte = S.offerte.filter((o) => ultimaVersione(o)
+    && (!cli || (cli === "__nessuno" ? !o.cliente : o.cliente === cli))
+    && (!stato || (o.stato === "consegnata" ? "consegnata" : "lavorazione") === stato));
+  const per = new Map();
+  for (const o of offerte) for (const c of capitoliOff(o).filter((x) => x.esporta !== false)) {
+    const v = riepilogoCapitolo(c, opzCap(c)).venduto; if (!v) continue;
+    const k = nomeCapTorta(c), x = per.get(k) || { v: 0, off: new Set() };
+    x.v += v; x.off.add(o.id); per.set(k, x);
+  }
+  const voci = [...per].map(([nome, x]) => ({ nome, v: x.v, n: x.off.size })).sort((a, b) => b.v - a.v);
+  const tot = voci.reduce((s, x) => s + x.v, 0);
+  $("#torta-sint").textContent = `· ${offerte.length} offert${offerte.length === 1 ? "a" : "e"} · ${euro(tot)}`;
+  if (!tot) { $("#torta-corpo").innerHTML = `<p class="muted">Nessun venduto per questa scelta.</p>`; return; }
+  // spicchi SVG (oltre 12 capitoli i più piccoli vanno in "Altri")
+  let lista = voci;
+  if (voci.length > 12) { const resto = voci.slice(11); lista = [...voci.slice(0, 11), { nome: `Altri (${resto.length})`, v: resto.reduce((s, x) => s + x.v, 0), n: 0, altri: resto }]; }
+  const R = 110, C = 120; let ang = -Math.PI / 2;
+  const spicchi = lista.map((x, i) => {
+    const a = (x.v / tot) * Math.PI * 2, col = COLORI_TORTA[i % COLORI_TORTA.length];
+    const t = `${x.nome}: ${euro(x.v)} (${(x.v / tot * 100).toFixed(1).replace(".", ",")}%)`;
+    if (a >= Math.PI * 2 - 1e-6) { ang += a; return `<circle cx="${C}" cy="${C}" r="${R}" fill="${col}"><title>${esc(t)}</title></circle>`; }
+    const x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang); ang += a;
+    const x2 = C + R * Math.cos(ang), y2 = C + R * Math.sin(ang);
+    return `<path d="M${C},${C} L${x1.toFixed(2)},${y1.toFixed(2)} A${R},${R} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(2)},${y2.toFixed(2)} Z" fill="${col}" stroke="var(--card)" stroke-width="1.5"><title>${esc(t)}</title></path>`;
+  }).join("");
+  const legenda = lista.map((x, i) => `<tr${x.altri ? ` title="${esc(x.altri.map((y) => `${y.nome}: ${euro(y.v)}`).join("\n"))}"` : ""}>
+      <td><span class="torta-pall" style="background:${COLORI_TORTA[i % COLORI_TORTA.length]}"></span> <b>${esc(x.nome)}</b></td>
+      <td class="num">${euro(x.v)}</td><td class="num muted">${(x.v / tot * 100).toFixed(1).replace(".", ",")}%</td>
+      <td class="num muted small">${x.altri ? "" : `${x.n} offert${x.n === 1 ? "a" : "e"}`}</td></tr>`).join("");
+  $("#torta-corpo").innerHTML = `<svg viewBox="0 0 240 240" class="torta-svg" role="img" aria-label="Venduto per capitolo">${spicchi}</svg>
+    <table class="torta-leg"><tbody>${legenda}</tbody><tfoot><tr><td><b>Totale</b></td><td class="num"><b>${euro(tot)}</b></td><td class="num muted">100%</td><td></td></tr></tfoot></table>`;
+}
+$("#torta-box").addEventListener("toggle", () => { try { localStorage.setItem("torta-aperta", $("#torta-box").open ? "1" : ""); } catch {} disegnaTorta(); });
+$("#torta-cli").addEventListener("change", disegnaTorta);
+$("#torta-stato").addEventListener("change", disegnaTorta);
+try { if (localStorage.getItem("torta-aperta")) $("#torta-box").open = true; } catch {}
 $("#filtro-fam-off").addEventListener("change", disegnaElencoOfferte);
 
 /* Ricerca nelle offerte: ogni parola deve comparire da qualche parte (intestazione o righe). */
@@ -463,6 +512,7 @@ const testoOfferta = (o, cli) => [o.nome, campiRif(o).famiglia, cli?.nome, cli?.
   ...capitoliOff(o).flatMap((c) => [c.nome, c.titoloComputo, ...(c.capitolati || [])])].filter(Boolean).join(" ").toLowerCase();
 const testoRighe = (o) => capitoliOff(o).flatMap((c) => (c.righe || []).map((r) => [codiceArticolo(r), r.precodice, r.codice, r.nOrdine, r.descrizione, r.notePre, r.notePost, r.gmv, r.fornitore].filter(Boolean).join(" "))).join(" ").toLowerCase();
 function disegnaElencoOfferte() {
+  disegnaTorta();
   const parole = $("#cerca-offerte").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const stato = $("#filtro-stato-off").value;
   // clienti presenti nelle offerte (più "senza cliente" se serve)
