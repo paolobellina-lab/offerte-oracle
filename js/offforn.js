@@ -18,7 +18,9 @@ const moda = (a, arr = 1) => { const m = new Map(); for (const v of a) { const k
 const RE_TOTALE_INIZIO = /^\s*(sub\s*-?\s*)?total[ei]\b/i;
 // anche "Nome sezione Totale: EUR 1.234,56" (la scritta totale subito prima dell'importo, in fondo alla riga)
 const RE_TOTALE_FINE = /\btotal[ei]\s*:?\s*(?:€|EUR)?\s*(?:-?\d{1,3}(?:\.\d{3})*,\d{2}|-?[\d,]+\.\d{2}\s*€)\s*(?:€|EUR)?\s*$/i;
-const RE_TOTALE = { test: (t) => RE_TOTALE_INIZIO.test(t) || RE_TOTALE_FINE.test(t) };
+// riepilogo in fondo all'offerta ("TOT. IVA 17913.67 €", "TOT. IMPONIBILE", "SP. TRASPORTO"): non sono articoli
+const RE_TOTALE_RIEP = /\b(?:tot\.|totale)\s*(?:iva|imponibile|merce|documento)\b|\bsp\.\s*trasporto\b/i;
+const RE_TOTALE = { test: (t) => RE_TOTALE_INIZIO.test(t) || RE_TOTALE_FINE.test(t) || RE_TOTALE_RIEP.test(t) };
 const RE_INTEST = /^(codice|cod\.?|articolo|prodotto|descrizione|u\.?\s?m\.?|q\.?\s?t[aà]['.]?|quantit[aà]|prezzo|unitario|totale|importo|vendita|in|euro|€|pos\.?|sconto|netto|listino|n\.|riga|voce|capitolato|azienda|marca|gdp|%|sc\.?|modello|materiale|vs\.?|rif\.?|q\.ta'|q\.tà)$/i;
 
 /* Prestazioni / servizi: in Oracle diventano attività tecnica (PITATT). */
@@ -185,8 +187,10 @@ export function leggiOffertaPdf(pagine) {
   const perPagina = pagine.map((items, p) => ricuciNumeri(lineeDi(items, p)));
   // 1. righe articolo (ancore): a destra quantità e prezzi, con quantità × unitario = totale quando ci sono entrambi
   const ancore = [];
-  for (const linee of perPagina) for (const l of linee) {
+  for (const linee of perPagina) for (const [il, l] of linee.entries()) {
     if (RE_TOTALE.test(l.testo)) continue;
+    // valore sotto la sua etichetta di riepilogo ("TOT. IVA" e sotto "15 gg … 17913.67 €"): non è un articolo
+    if (il > 0 && RE_TOTALE_RIEP.test(linee[il - 1].testo)) continue;
     let k = codaNumerica(l);
     if (!k || !k.qta) continue;
     const v = k.valori.map((x) => soldi(x.t));
@@ -455,7 +459,7 @@ export function leggiOffertaPdf(pagine) {
         if (i && r.own < 0 && cur && salto(L[i - 1].y, r.y) > riga * 2.4) cur = null;
         if (r.own >= 0) { cur = art[r.own]; cur.righe = [r]; frag = true; inizioPagina = false; return; }
         // seconda riga del codice nella colonna del codice ("Y-IT-PRD-REDPS-" e sotto "G3WR"): si attacca al codice
-        if (r.own === -2 && cur && frag && r.l?.cod && !r.l.nota && /^[A-Z0-9][A-Z0-9.\-\/]*$/.test(r.l.cod)) {
+        if (r.own === -2 && cur && frag && r.l?.cod && !r.l.nota && (/^[A-Z0-9][A-Z0-9.\-\/]*$/.test(r.l.cod) || /^(?=.*[\d+])[A-Za-z0-9][A-Za-z0-9.+\-\/]*$/.test(r.l.cod))) { // anche "EVO+Master"
           cur.cod = cur.cod ? cur.cod + (/[-\/.]$/.test(cur.cod) ? "" : " ") + r.l.cod : r.l.cod; r.t = r.l.desc || "";
           if (r.t) cur.righe.push(r);
           r.l.usata = true; return;
