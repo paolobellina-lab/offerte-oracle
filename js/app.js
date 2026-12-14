@@ -4894,7 +4894,21 @@ async function importaElenco(file) {
   const c = capAtt(); if (!c) return toast("Apri prima un capitolo dell'offerta.");
   let fogli = [];
   try {
-    if (/\.pdf$/i.test(file.name)) fogli = BIB.righeDaPdf(await testoPdf(file));
+    if (/\.pdf$/i.test(file.name)) {
+      const pag = await testoPdf(file);
+      // offerta di Oracle (in acquisto o in vendita): righe "SIE A5Q00002369 … PZ 9 …" con precodice e codice
+      let or = []; try { or = OFF.righeOracle(pag); } catch { or = []; }
+      if (or.length) {
+        const righe = [["Precodice", "Codice", "Descrizione", "U.M.", "Quantità", "Giorni", "Prezzo unitario"]];
+        for (const x of or) {
+          const m = String(x.codice || "").trim().match(/^(\S{2,4})\s+(.+)$/);
+          const pre = m ? m[1] : "", cod = m ? m[2].trim() : String(x.codice || "").trim();
+          const att = /^ATT\.?TEC/i.test(cod); // attività: la quantità di Oracle sono i giorni
+          righe.push([pre, cod, x.descrizione || x.nOrdine || "", x.um || "", att ? 1 : x.qta, att ? x.qta : "", Math.round((x.unitario || 0) * 100000) / 100000]);
+        }
+        fogli = [{ nome: "Offerta Oracle", righe, oracle: true }];
+      } else fogli = BIB.righeDaPdf(pag);
+    }
     else { const wb = await leggiExcel(await file.arrayBuffer()); for (const n of wb.nomi) fogli.push({ nome: n, righe: (await wb.foglio(n)) || [] }); }
   } catch (x) { return errore(x, "File non leggibile"); }
   // intestazione: la prima riga con una colonna codice (o n° di ordinazione) e una quantità
@@ -5000,6 +5014,8 @@ async function importaElenco(file) {
         if (x.t) {
           const r = { ...rigaDaArticolo(x.t.a), id: db.nuovoId(), qta: x.qta, capitolato: x.capitolato };
           if (isAttivita(r) && x.giorni) r.giorni = x.giorni;
+          // offerta Oracle: l'attività prende il valore al giorno dell'offerta (nel database ce ne sono di diverse con lo stesso codice)
+          if (isAttivita(r) && fogli.find((f) => f.nome === st.foglio)?.oracle && x.prezzo > 0) r.listinoAcquisto = x.prezzo;
           if (!isGenerico(r)) { if (x.notePre) r.notePre = x.notePre; if (x.notePost) r.notePost = x.notePost; }
           nuove.push(r); dalDb++;
         } else if (st.gen) {
