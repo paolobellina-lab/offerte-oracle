@@ -4468,7 +4468,29 @@ async function scriviNelDatabase(art) {
   S.catalogo.push(art); S.perK.set(art.k, art);
   await salvaCapitolo(art.capitolo);
 }
-const opzCapitoliDb = (sel) => S.capitoli.map((c) => `<option ${c.nome === sel ? "selected" : ""}>${esc(c.nome)}</option>`).join("");
+const opzCapitoliDb = (sel) => S.capitoli.map((c) => `<option ${c.nome === sel ? "selected" : ""}>${esc(c.nome)}</option>`).join("")
+  + `<option value="__nuovo">+ Nuovo capitolo…</option>`;
+/* Tendina dei capitoli del database con "+ Nuovo capitolo…": compare il campo per il nome; il capitolo si crea alla conferma. */
+function legaNuovoCap(id, d, dopo) {
+  const sel = $("#" + id, d);
+  const inp = document.createElement("input"); inp.id = id + "-nuovo"; inp.placeholder = "nome del nuovo capitolo, es. EVAC"; inp.hidden = true; inp.style.marginTop = "4px";
+  sel.after(inp);
+  sel.addEventListener("change", () => { inp.hidden = sel.value !== "__nuovo"; if (!inp.hidden) inp.focus(); dopo?.(); });
+}
+const nomeNuovoCap = (t) => String(t || "").trim().toUpperCase().replace(/\s+/g, "_");
+// il capitolo scelto (creandolo nel database se è nuovo); null se manca il nome
+async function capScelto(id, d) {
+  const sel = $("#" + id, d); if (sel.value !== "__nuovo") return sel.value;
+  const nome = nomeNuovoCap($("#" + id + "-nuovo", d)?.value);
+  if (!nome) { toast("Scrivi il nome del nuovo capitolo."); return null; }
+  const es = S.capitoli.find((c) => c.nome.toUpperCase() === nome);
+  if (es) return es.nome;
+  const lista = [...S.capitoli.map((c) => ({ ...c })), { nome, ricarico: 0.28, ordine: S.capitoli.length }];
+  await db.salva(COLL.cfg, "capitoli", { lista });
+  S.capitoli = lista;
+  toast(`Nuovo capitolo ${nome} creato (ricarico automatico 28%: lo cambi in Database › Capitoli).`, 5000);
+  return nome;
+}
 const sottoDi = (cap) => [...new Set(S.catalogo.filter((x) => x.capitolo === cap).map((x) => x.sottocapitolo).filter(Boolean))];
 const htmlDecisione = (k) => !k.daDecidere ? "" : `<div class="avviso" style="margin-top:10px"><b>Il listino non coincide con le tue condizioni.</b>
   ${k.diffSc ? `Sconto del listino ${pctTxt(k.scL) || "0%"}, sconto standard del GMA ${esc(k.gma || "—")}: ${k.stdTxt ? esc(k.stdTxt) + "%" : "non impostato"}.` : ""}
@@ -4506,6 +4528,7 @@ function aggiungiDaBib(a) {
       const sotti = (tieni) => aggiornaSotto("ad-sotto", d, sottoDi($("#ad-dbcap", d).value), tieni === true);
       $("#ad-db", d).addEventListener("change", (e) => { $("#ad-db-box", d).hidden = !e.target.checked; });
       $("#ad-dbcap", d).addEventListener("change", sotti); sotti(true);
+      legaNuovoCap("ad-dbcap", d);
       setTimeout(() => $("#ad-qta", d).focus(), 50);
     },
     async onConferma(v, d) {
@@ -4515,7 +4538,9 @@ function aggiungiDaBib(a) {
       if (dec) { a.decisione = dec; salvaBloccoBib([a._chunk]).catch((x) => errore(x)); }
       let art;
       if ($("#ad-db", d).checked) {
-        art = articoloDaBib(a, $("#ad-dbcap", d).value, valSotto("ad-sotto", d));
+        let cap; try { cap = await capScelto("ad-dbcap", d); } catch (x) { errore(x, "Capitolo non creato"); return false; }
+        if (!cap) return false;
+        art = articoloDaBib(a, cap, valSotto("ad-sotto", d));
         try { await scriviNelDatabase(art); } catch (x) { errore(x, "Non riesco a salvarlo nel database"); return false; }
       } else {
         art = articoloDaBib(a, c.nome, a.sottocapitolo);
@@ -4546,12 +4571,14 @@ function mettiNelDatabase(a) {
       legaSotto("md-sotto", d);
       const sotti = (tieni) => aggiornaSotto("md-sotto", d, sottoDi($("#md-cap", d).value), tieni === true);
       $("#md-cap", d).addEventListener("change", sotti); sotti(true);
+      legaNuovoCap("md-cap", d);
     },
     async onConferma(v, d) {
-      if (!S.capitoli.length) { toast("Prima crea un capitolo del database."); return false; }
+      let cap; try { cap = await capScelto("md-cap", d); } catch (x) { errore(x, "Capitolo non creato"); return false; }
+      if (!cap) return false;
       const dec = $('input[name="ad-dec"]:checked', d)?.value;
       if (dec) { a.decisione = dec; salvaBloccoBib([a._chunk]).catch((x) => errore(x)); }
-      const art = articoloDaBib(a, $("#md-cap", d).value, valSotto("md-sotto", d));
+      const art = articoloDaBib(a, cap, valSotto("md-sotto", d));
       try { await scriviNelDatabase(art); toast(`${a.nOrdine || a.codice} è nel database (${art.capitolo}).`); disegnaBiblioteca(); }
       catch (x) { errore(x, "Non riesco a salvarlo nel database"); return false; }
     },
@@ -5550,4 +5577,4 @@ $("#file-backup").addEventListener("change", async (e) => {
 });
 
 // per i test automatici
-window.__app = { S, calcolaOfferta, opzCap, BIB, modificaRigaOfferta, fornitoriArt, informativa: () => informativaWordDialogo() };
+window.__app = { S, calcolaOfferta, opzCap, BIB, modificaRigaOfferta, fornitoriArt, informativa: () => informativaWordDialogo(), mettiNelDatabase: (a) => mettiNelDatabase(a) };
