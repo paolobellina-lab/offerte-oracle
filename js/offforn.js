@@ -141,9 +141,12 @@ function codaNumerica(l) {
   }
   // quantità attaccata all'inizio della descrizione ("31 Diffusore SPOT da parete…"): si separa
   // (anche con i decimali e attaccata al codice: "18,00 C-L-SIS-SIP-8B")
-  if (pezzi.length > 1 && pezzi[0].tipo === "testo" && /^\d{1,5}(,\d{1,3})?\s+\S/.test(pezzi[0].t) && pezzi.some((x) => x.tipo === "soldi")) {
-    const m = pezzi[0].t.match(/^(\d{1,5}(?:,\d{1,3})?)\s+(.*)$/), p0 = pezzi[0], w = (p0.x2 - p0.x) / p0.t.length;
-    pezzi.splice(0, 1, { ...p0, t: m[1], x2: p0.x + m[1].length * w, tipo: "num" }, { ...p0, t: m[2], x: p0.x + (m[1].length + 1) * w, tipo: "testo" });
+  // (e senza spazio, con i decimali e anche le migliaia: "139,00C-XDX-UNIR", "1.668,00Y-IT-ABB-ATL-User")
+  const RE_QTA_ATT = /^(\d{1,5}(?:,\d{1,3})?)\s+(\S.*)$|^((?:\d{1,3}(?:\.\d{3})+|\d{1,5}),\d{1,3})\s*([A-Za-z].*)$/;
+  if (pezzi.length > 1 && pezzi[0].tipo === "testo" && RE_QTA_ATT.test(pezzi[0].t) && pezzi.some((x) => x.tipo === "soldi")) {
+    const mm = pezzi[0].t.match(RE_QTA_ATT), q = mm[1] ?? mm[3], resto = mm[2] ?? mm[4], p0 = pezzi[0], w = (p0.x2 - p0.x) / p0.t.length;
+    const qt = q.replace(/\.(?=\d{3}(?:\D|$))/g, ""); // "1.668,00" → "1668,00"
+    pezzi.splice(0, 1, { ...p0, t: qt, x2: p0.x + q.length * w, tipo: "num" }, { ...p0, t: resto, x: p0.x + (p0.t.length - resto.length) * w, tipo: "testo" });
   }
   // quantità nella prima colonna a sinistra scritta con i decimali ("1,00 C-GE300WR descrizione … EUR 1.812,00"): non è un importo
   if (pezzi.length > 2 && pezzi[0].tipo === "soldi" && pezzi[1].tipo === "testo" && pezzi.slice(2).some((x) => x.tipo === "soldi") && /^\d+,\d+$/.test(pezzi[0].t)) pezzi[0] = { ...pezzi[0], tipo: "num" };
@@ -565,7 +568,12 @@ export function leggiOffertaPdf(pagine) {
       if (/generale/i.test(l.testo) || /^\s*total[ei]\s*$/i.test(l.desc || "") || (!pref && RE_TOTALE_INIZIO.test(l.testo) && sezioni.length && sez?.totalePdf !== null)) { totaleGenerale = l.valore; sezGenerale = sezioni.length; }
       else if (sez) {
         sez.totalePdf = l.valore;
-        if (pref && pref.length <= 120 && !RE_SOLDI.test(pref)) { if (sez.autoNome || sez.nome === "Offerta") sez.nome = pref; sez = null; }
+        if (pref && pref.length <= 120 && !RE_SOLDI.test(pref)) {
+          // titolo su due righe letto a metà ("control" da "ACB00 - Badge outdoor access / control"): il nome completo è quello del totale
+          const norm = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+          if (sez.autoNome || sez.nome === "Offerta" || (norm(pref).length > norm(sez.nome).length && norm(pref).endsWith(norm(sez.nome)))) sez.nome = pref;
+          sez = null;
+        }
       }
     } else if (l.tipo === "testo" && !l.usata) {
       if (l.nota) { if (l.desc) nota.push(l.desc); continue; }
