@@ -458,7 +458,8 @@ $("#filtro-stato-off").addEventListener("change", disegnaElencoOfferte);
 $("#filtro-cli-off").addEventListener("change", disegnaElencoOfferte);
 /* Riquadro "Venduto per capitolo": torta del venduto di tutte le offerte (ultima revisione), filtrabile per cliente e stato. */
 const COLORI_TORTA = ["#3b78c2", "#e0832f", "#3f9a5b", "#c44b4b", "#8a63b8", "#2a9d9b", "#c9a227", "#d4679f", "#6b7c3a", "#7a8794", "#a8562b", "#4c5fb0"];
-const nomeCapTorta = (c) => String(dbNome(c) || "").toUpperCase().replace(/_/g, " ").replace(/\s*\(COPIA\)\s*/g, "").replace(/\s+/g, " ").trim() || "(senza nome)";
+// il capitolo del database da cui è nato; se è quello degli articoli generici (offerta fornitore importata) conta il nome dato al capitolo
+const nomeCapTorta = (c) => String((/GENERIC/i.test(dbNome(c) || "") ? c.nome : dbNome(c)) || c.nome || "").toUpperCase().replace(/_/g, " ").replace(/\s*\(COPIA\)\s*/g, "").replace(/\s+/g, " ").trim() || "(senza nome)";
 function disegnaTorta() {
   const box = $("#torta-box"); if (!box) return;
   // tendina clienti: quelli che hanno offerte
