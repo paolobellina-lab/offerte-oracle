@@ -33,6 +33,16 @@ export const sembraPrestazione = (codice, descrizione) => {
 
 /* Righe di testo di una pagina: gli elementi sulla stessa altezza; i pezzi vicini si uniscono in celle. */
 function lineeDi(items, p) {
+  // un importo attaccato a una scritta nello stesso pezzo ("6000.00 € Prezzo Netto"): due pezzi
+  const sep = [];
+  for (const i of items) {
+    const m = i.str.match(/^\s*(\S+(?:\s?\d{3})*\s*(?:€|EUR))\s+([A-Za-zÀ-ÿ].*)$/);
+    if (m && RE_SOLDI.test(m[1].trim()) && i.w) {
+      const w1 = i.w * (m[1].length / i.str.length);
+      sep.push({ ...i, str: m[1].trim(), w: w1 }, { ...i, str: m[2], x: i.x + i.w * ((i.str.length - m[2].length) / i.str.length), w: i.w - i.w * ((i.str.length - m[2].length) / i.str.length) });
+    } else sep.push(i);
+  }
+  items = sep;
   const ord = items.filter((i) => i.str.trim()).slice().sort((a, b) => b.y - a.y || a.x - b.x);
   const linee = [];
   for (const it of ord) {
@@ -569,6 +579,12 @@ export function leggiOffertaPdf(pagine) {
       if (l.lordo) { totaleGenerale = l.valore; sezGenerale = sezioni.length; genBloccato = true; note.push(`Attenzione: sotto il totale lordo l'offerta ha uno sconto finale – ${l.testo.replace(/^.*?lordo\s*:?\s*[-\d.,]+\s*/i, "")}`); continue; }
       if (l.sottoTrattini && !sezioni.some((x) => x.totalePdf !== null)) { totaleGenerale = l.valore; sezGenerale = sezioni.length; continue; }
       if (/imponibile/i.test(l.testo) && !imponibiliMulti) { totaleGenerale = l.valore; sezGenerale = sezioni.length; genBloccato = true; continue; }
+      // "Totale Imponibile" in fondo a ogni sezione (Vivaldi): è sempre il totale di una sezione, anche dopo un cambio pagina
+      if (/imponibile/i.test(l.testo) && imponibiliMulti) {
+        const t = sez && sez.totalePdf === null ? sez : [...sezioni].reverse().find((x) => x.totalePdf === null && x.righe.length);
+        if (t) t.totalePdf = l.valore;
+        continue;
+      }
       if (/generale/i.test(l.testo) || /^\s*total[ei]\s*$/i.test(l.desc || "") || (!pref && RE_TOTALE_INIZIO.test(l.testo) && sezioni.length && sez?.totalePdf !== null)) { totaleGenerale = l.valore; sezGenerale = sezioni.length; }
       else if (sez) {
         sez.totalePdf = l.valore;
@@ -606,6 +622,12 @@ export function leggiOffertaPdf(pagine) {
   for (const x of sezioni) if (x.totalePdf !== null && Math.abs(somma(x.righe) - x.totalePdf) > tol(x.totalePdf) && Math.abs(somma(tutte) - x.totalePdf) <= tol(x.totalePdf)) {
     if (totaleGenerale === null) totaleGenerale = x.totalePdf;
     x.totalePdf = null;
+  }
+  // riepilogo finale "TOT. MERCE" con l'importo sotto l'etichetta (Vivaldi)
+  if (totaleGenerale === null) {
+    const tutteL = perPagina.flat(), i = tutteL.findIndex((l) => /\btot\.?\s*merce\b/i.test(l.testo));
+    const v = i >= 0 && tutteL.slice(i, i + 2).flatMap((l) => l.celle || []).find((c) => RE_SOLDI.test(c.t));
+    if (v) totaleGenerale = soldi(v.t);
   }
   // il totale generale vale per le sezioni che lo precedono (dopo possono esserci le opzioni)
   const prima = sezGenerale === null ? sezioni : sezioni.slice(0, sezGenerale);
