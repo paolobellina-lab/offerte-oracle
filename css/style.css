@@ -632,7 +632,7 @@ input.qta.qta-alta { background: var(--bad-soft) !important; border-color: var(-
 .menu-dx .dx-danger:hover { background: var(--bad-soft); }
 .dx-sub { position: relative; }
 .dx-sub > .dx-apri { width: 100%; }
-.dx-lista { display: none; position: absolute; left: 100%; top: -6px; min-width: 220px; max-height: 50vh; overflow: auto; background: var(--card);
+.dx-lista { display: none; position: absolute; left: 100%; top: -6px; min-width: 220px; max-height: calc(100vh - 16px); overflow: auto; background: var(--card);
   border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 12px 36px rgba(0,0,0,.28); padding: 6px; flex-direction: column; }
 .dx-sub:hover .dx-lista, .dx-sub:focus-within .dx-lista { display: flex; }
 .dx-vuoto { color: var(--muted); font-size: .85rem; padding: 6px 10px; }

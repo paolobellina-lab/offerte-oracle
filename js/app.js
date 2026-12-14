@@ -5578,3 +5578,12 @@ $("#file-backup").addEventListener("change", async (e) => {
 
 // per i test automatici
 window.__app = { S, calcolaOfferta, opzCap, BIB, modificaRigaOfferta, fornitoriArt, informativa: () => informativaWordDialogo(), mettiNelDatabase: (a) => mettiNelDatabase(a) };
+/* Sottomenu del tasto destro (Assegna il capitolato): se esce dal fondo della finestra si alza, e non è mai più alto della finestra. */
+function sistemaSottomenu(sub) {
+  const l = sub.querySelector(".dx-lista"); if (!l) return;
+  l.style.top = ""; l.style.maxHeight = `${Math.max(160, window.innerHeight - 16)}px`;
+  const r = l.getBoundingClientRect(), fuori = r.bottom - (window.innerHeight - 8);
+  if (fuori > 0) l.style.top = `${-6 - Math.min(fuori, r.top - 8)}px`;
+}
+document.addEventListener("mouseover", (e) => { const s = e.target.closest?.(".dx-sub"); if (s && !s.contains(e.relatedTarget)) requestAnimationFrame(() => sistemaSottomenu(s)); });
+document.addEventListener("focusin", (e) => { const s = e.target.closest?.(".dx-sub"); if (s) requestAnimationFrame(() => sistemaSottomenu(s)); });
