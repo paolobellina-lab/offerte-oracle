@@ -1,7 +1,7 @@
 import * as db from "./firebase.js";
 import {
   CAMPI_SCONTO, MODI_ACQ, MODI_VEN, IMPOSTAZIONI, OUT_PREZZO, OUT_FORMATO, COLONNE_ORACLE, num, isAttivita, codiceOracle, prezzoListino,
-  listinoCalcolato, calcolaRiga, calcolaOfferta, righeOracle, controlloCartellino, freschezza, ordinaRighe,
+  listinoCalcolato, calcolaRiga, calcolaOfferta, righeOracle, formatoAuto, formatoOut, controlloCartellino, freschezza, ordinaRighe,
   riepilogoCapitolo, ricaricoPct, marginePct, vendutaPerTarget, isGenerico, notePreRiga, notePostRiga, esclusoDaExport,
   codiceArticolo, statoPrezzo, CODICE_GENERICO, condizioni, migraCondizioni, leggiSconti, leggiRicarico, testoValido,
   fattoreStandard, pctTesto, impostaStandardGma, scontiEffettivi, standardGma, haScontiPropri, voceGma, gmaGenerico, gmaOracle,
@@ -249,6 +249,7 @@ function collega() {
     impostaStandardGma(S.gmv);
     S.fornitori = docs.find((d) => d.id === "fornitori")?.lista || [];
     S.censCfg = docs.find((d) => d.id === "censimento") || {};
+    S.oracleCfg = docs.find((d) => d.id === "oracle") || {};
     if (document.activeElement?.id !== "cl-cens-noff") $("#cl-cens-noff").value = S.censCfg.nOfferta || "";
     ridisegna();
   }, onErr));
@@ -329,7 +330,7 @@ function nuovoCapitolo(nome, base = {}) {
     nome, sottocapitoli: !!base.sottocapitoli, lineaPartenza: base.lineaPartenza ?? 10, magazzino: base.magazzino ?? "BG",
     acq: { modo: base.acq?.modo || "standard", gen: "", gma: {} },
     ven: { modo: base.ven?.modo || "ricarico", ricGen: "", ricGma: {}, scGen: "", scGma: {} },
-    out: { prezzo: base.out?.prezzo || "vendita", formato: base.out?.formato || "sconti" },
+    out: { prezzo: base.out?.prezzo || "vendita", formato: base.out?.formato || "sconti", ...(base.out?.forzato ? { forzato: true } : {}) },
     imp: base.imp || "av", lis: { gen: "", gma: {} },
     notaNuove: "", capitolati: [], capNuove: "", righe: [],
   };
@@ -342,6 +343,14 @@ function aggiornaCondizioni(c) {
   }
   c.imp ||= "av";
   c.lis ||= { gen: "", gma: {} };
+  c.out.formato = formatoOut(c);
+}
+/* Cambiando acquisto/vendita il formato torna automatico; scegliendo a mano quello automatico la forzatura si toglie. */
+function impostaOut(c, prezzo, formato) {
+  c.out.prezzo = prezzo;
+  if (c.imp === "listino") c.out.formato = formato;
+  else if (formato === formatoAuto(prezzo)) { delete c.out.forzato; c.out.formato = formato; }
+  else { c.out.forzato = true; c.out.formato = formato; }
 }
 function nuovaOffertaVuota() {
   const ora = Date.now();
@@ -705,7 +714,7 @@ $("#o-nuova-rev").addEventListener("click", async () => {
   const max = Math.max(...versioniDi(o).map(versDi), versDi(o));
   const n = { ...normalizza(structuredClone(o)), id: db.nuovoId(), gruppo: gruppoDi(o), versione: max + 1, stato: "lavorazione",
     creatoIl: Date.now(), aggiornatoIl: Date.now(), creatoDa: S.utente?.email || "" };
-  for (const c of n.capitoli || []) if (c.inf) { delete c.inf.nOff; delete c.inf.dataOff; delete c.inf.oracle; }
+  for (const c of n.capitoli || []) senzaDatiOracle(c);
   // note per Oracle personalizzate: il riferimento passa alla nuova versione (OF_TE…_V2_ → _V3_)
   const te = campiRif(o).rif;
   if (te) for (const c of n.capitoli || []) if (c.noteOracle) c.noteOracle = c.noteOracle.replace(new RegExp(`OF_${te}(_V\\d+)?_`, "g"), `OF_${te}_V${max + 1}_`);
@@ -868,23 +877,29 @@ function disegnaImpostCapitolo() {
   seg($("#c-sottocap"), ["SI", "NO"], c.sottocapitoli ? "SI" : "NO");
   $("#c-linea").value = c.lineaPartenza ?? 10;
   $("#c-magazzino").value = c.magazzino ?? "BG";
-  if (document.activeElement !== $("#c-noff")) $("#c-noff").value = c.inf?.nOff || "";
-  $("#invia-oracle").textContent = c.inf?.nOff ? `➤ Aggiorna offerta ${c.inf.nOff}` : "➤ Crea offerta in Oracle";
-  $("#prendi-numero").hidden = !!c.inf?.nOff;
+  const acq = c.out.prezzo === "acquisto", nOra = numOracle(c);
+  if (document.activeElement !== $("#c-noff")) $("#c-noff").value = nOra;
+  $("#c-noff-et").textContent = acq ? "N° offerta Oracle ACQUISTO" : "N° offerta Oracle VENDITA";
+  $("#invia-oracle").textContent = `➤ ${nOra ? `Aggiorna offerta ${nOra}` : "Crea offerta in Oracle"} · ${acq ? "Acquisto" : "Vendita"}`;
+  $("#prendi-numero").hidden = !!nOra;
+  const altro = numOracle(c, acq ? "vendita" : "acquisto"), dest = destinatarioOracle(c);
+  $("#oracle-nota").textContent = `Cliente in Oracle: ${dest.nome || "non indicato"}${dest.codice ? ` (${dest.codice})` : " (senza codice: lo scegli tu in Oracle)"}. ${acq ? "Vendita" : "Acquisto"}: ${altro ? `offerta ${altro}` : "non ancora in Oracle"}.`;
   const ricarico = c.ven.modo === "ricarico" && !lis;
   $("#c-target-calcola").textContent = ricarico ? "Calcola il ricarico" : "Calcola lo sconto";
   $("#c-target-nota").textContent = lis ? "Imposta lo sconto di listino generale per arrivare a quel totale di listino."
     : ricarico ? "Imposta il ricarico generale per arrivare a quel totale (condizione a pacchetto)."
     : "Imposta lo sconto generale sul listino per arrivare a quel totale (condizione a pacchetto).";
-  $("#c-out-nota").textContent = c.out.formato === "netti"
+  const forzato = c.imp !== "listino" && c.out.forzato;
+  $("#c-out-nota").classList.toggle("nota-forzata", !!forzato);
+  $("#c-out-nota").textContent = (forzato ? `Forzato a mano: per ${c.out.prezzo === "acquisto" ? "l'acquisto di solito si usano gli Sconti" : "la vendita di solito si usano i Prezzi netti (con gli Sconti Oracle somma anche il cartellino del cliente)"}. ` : "") + (c.out.formato === "netti"
     ? "Si compila solo la colonna Prezzo Netto."
-    : "Si compila solo Sconto 3 [%]: un unico sconto sul listino acquisto, che somma tutti gli sconti e i ricarichi (negativo se il prezzo supera il listino). Attività tecnica e generici vanno sempre a prezzo netto.";
+    : "Si compila solo Sconto 3 [%]: un unico sconto sul listino acquisto, che somma tutti gli sconti e i ricarichi (negativo se il prezzo supera il listino). Attività tecnica e generici vanno sempre a prezzo netto.");
 }
 const suCap = (fn) => (e) => { const c = capAtt(); if (!c) return; aggiornaCondizioni(c); fn(c, e); };
 const suSeg = (fn) => suCap((c, e) => { const b = e.target.closest("button[data-v]"); if (b) { fn(c, b.dataset.v); modificata(); disegnaOfferta(); } });
 $("#c-ven-modo").addEventListener("click", suSeg((c, v) => (c.ven.modo = v)));
-$("#c-out-prezzo").addEventListener("click", suSeg((c, v) => (c.out.prezzo = v)));
-$("#c-out-formato").addEventListener("click", suSeg((c, v) => (c.out.formato = v)));
+$("#c-out-prezzo").addEventListener("click", suSeg((c, v) => { if (v !== c.out.prezzo) impostaOut(c, v, c.imp === "listino" ? c.out.formato : formatoAuto(v)); }));
+$("#c-out-formato").addEventListener("click", suSeg((c, v) => impostaOut(c, c.out.prezzo, v)));
 $("#c-sottocap").addEventListener("click", suSeg((c, v) => (c.sottocapitoli = v === "SI")));
 $("#c-linea").addEventListener("change", suCap((c, e) => { c.lineaPartenza = num(e.target.value) || 10; modificata(); disegnaOfferta(); }));
 $("#c-magazzino").addEventListener("input", suCap((c, e) => { c.magazzino = e.target.value.trim(); modificata(); }));
@@ -2843,7 +2858,10 @@ function impostaEScarica(c) {
         const b = e.target.closest(".seg button[data-v]"); if (!b) return;
         const sg = b.parentElement;
         sg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-        if (sg.id === "ie-prezzo") st.prezzo = b.dataset.v;
+        if (sg.id === "ie-prezzo" && st.prezzo !== b.dataset.v) {
+          st.prezzo = b.dataset.v;
+          if (!lis) { st.formato = formatoAuto(st.prezzo); $$("#ie-formato button", d).forEach((x) => x.classList.toggle("on", x.dataset.v === st.formato)); }
+        }
         if (sg.id === "ie-formato") st.formato = b.dataset.v;
         if (sg.id === "ie-sotto") st.sotto = b.dataset.v === "SI";
         if (sg.id === "ie-file") { st.file = b.dataset.v; vedi(); }
@@ -2856,7 +2874,7 @@ function impostaEScarica(c) {
       vedi();
     },
     onConferma(v, d) {
-      c.out.prezzo = st.prezzo; c.out.formato = st.formato; c.sottocapitoli = st.sotto;
+      impostaOut(c, st.prezzo, st.formato); c.sottocapitoli = st.sotto;
       if (lis) { c.out.file = st.file; c.titoloComputo = $("#ie-titolo", d).value.trim(); }
       c.lineaPartenza = num($("#ie-linea", d).value) || 10;
       c.magazzino = $("#ie-mag", d).value.trim() || "BG";
@@ -2955,22 +2973,36 @@ $("#copia-righe").addEventListener("click", suCap(async (c) => {
 
 /* Invia a Oracle: le righe vanno negli appunti con il numero dell'offerta Oracle del capitolo (lo stesso dell'informativa).
    In Oracle il preferito "Offerta Oracle" le legge e controlla di essere in quell'offerta. "Importa Righe" resta all'utente. */
-const senzaDatiOracle = (c) => { if (c.inf) { delete c.inf.nOff; delete c.inf.dataOff; delete c.inf.oracle; } return c; };
-function totaleEsportato(c) {
+const senzaDatiOracle = (c) => { if (c.inf) { delete c.inf.nOff; delete c.inf.dataOff; delete c.inf.oracle; delete c.inf.nAcq; } return c; };
+/* Ogni capitolo ha due offerte in Oracle: vendita (inf.nOff, quella dell'informativa) e acquisto (inf.nAcq). */
+const numOracle = (c, prezzo = c.out.prezzo) => (prezzo === "acquisto" ? c.inf?.nAcq : c.inf?.nOff) || "";
+function impostaNumOracle(c, prezzo, v) {
+  if (prezzo === "acquisto") { c.inf = { ...(c.inf || {}), nAcq: v }; return; }
+  const nAcq = c.inf?.nAcq;
+  // numero di vendita nuovo: data e importi letti dal PDF dell'offerta di prima non valgono più
+  if (c.inf?.nOff !== v) senzaDatiOracle(c);
+  c.inf = { ...(c.inf || {}), nOff: v, ...(nAcq ? { nAcq } : {}) };
+}
+/* L'acquisto è sempre intestato a Telmotor L5; il codice cliente si imposta una volta (oracle_config/oracle). */
+function destinatarioOracle(c) {
+  if (c.out.prezzo === "acquisto") return { nome: S.oracleCfg?.acqNome || "TELMOTOR L5", codice: S.oracleCfg?.acqCodice || "" };
+  const cli = clienteOff();
+  return { nome: cli?.nome || "", codice: String(cli?.codice || "").trim() };
+}
+/* Totale di ogni linea esportata, nello stesso ordine: in Oracle il preferito li confronta con i suoi. */
+function attesiOracle(c) {
   const k = condizioni(c), { ricarichi } = opzCap(c);
-  return c.righe.reduce((t, r) => {
-    if (!num(r.qta) || esclusoDaExport(r, c) || !codiceOracle(r)) return t;
+  return c.righe.filter((r) => num(r.qta) && !esclusoDaExport(r, c) && codiceOracle(r)).map((r) => {
     const x = calcolaRiga(r, c, ricarichi);
-    return t + (k.out.prezzo === "acquisto" ? x.acq.totale : x.totale);
-  }, 0);
+    return Math.round((k.out.prezzo === "acquisto" ? x.acq.totale : x.totale) * 10000) / 10000;
+  });
 }
 $("#c-noff").addEventListener("change", suCap((c, e) => {
   const v = e.target.value.trim();
   e.target.value = v;
-  if (v === (c.inf?.nOff || "")) return;
-  // numero nuovo: data e importi letti dal PDF dell'offerta di prima non valgono più
-  senzaDatiOracle(c);
-  c.inf = { ...(c.inf || {}), nOff: v };
+  if (v === numOracle(c)) return;
+  if (v && v === numOracle(c, c.out.prezzo === "acquisto" ? "vendita" : "acquisto")) { e.target.value = numOracle(c); return toast(`La ${v} è già l'altra offerta di questo capitolo: acquisto e vendita hanno numeri diversi.`, 7000); }
+  impostaNumOracle(c, c.out.prezzo, v);
   modificata(); disegnaImpostCapitolo();
 }));
 $("#invia-oracle").addEventListener("click", suCap((c) => {
@@ -2979,14 +3011,15 @@ $("#invia-oracle").addEventListener("click", suCap((c) => {
   const { righe } = datiOracle(c);
   if (!righe.length) return toast("Nessuna riga da inviare.");
   controllaCapitolati(c, async () => {
-    const cli = clienteOff();
-    const pacco = { v: 1, doc, off: S.off.id, cli: cli ? [cli.nome, cli.codice].filter(Boolean).join(" · ") : "", cliCod: String(cli?.codice || "").trim(), cliNome: cli?.nome || "", rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
+    const cli = destinatarioOracle(c), attesi = attesiOracle(c), prezzo = c.out.prezzo;
+    const pacco = { v: 1, doc, off: S.off.id, cli: [cli.nome, cli.codice].filter(Boolean).join(" · "), cliCod: cli.codice, cliNome: cli.nome, rif: S.off.nome || "", cap: c.nome, quando: Date.now(),
+      totale: Math.round(attesi.reduce((a, b) => a + b, 0) * 100) / 100, prezzi: prezzo, formato: c.out.formato, attesi: attesi.length === righe.length ? attesi : null, righe };
     try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
     catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
-    if (!doc) attesaOracle({ off: S.off.id, cap: c.nome, quando: pacco.quando });
+    if (!doc) attesaOracle({ off: S.off.id, cap: c.nome, prezzi: prezzo, quando: pacco.quando });
     const url = indirizzoOracle();
     if (url) window.open(url, "_blank", "noopener");
-    toast(`${righe.length} righe pronte. In Oracle clicca il preferito “Offerta Oracle”.`, 8000);
+    toast(`${righe.length} righe pronte (${prezzo}). In Oracle clicca il preferito “Offerta Oracle”.`, 8000);
   });
 }));
 
@@ -3014,27 +3047,37 @@ async function prendiNumeroOracle(aMano = false) {
   const c = S.off.capitoli.find((x) => x.nome === n.cap);
   if (!c) return toast(`Offerta Oracle ${n.doc}: il capitolo ${n.cap} non c'è più. Scrivi il numero a mano.`, 8000);
   attesaOracle(null);
-  if (c.inf?.nOff && c.inf.nOff !== String(n.doc)) { disegnaImpostCapitolo(); return toast(`${c.nome} ha già l'offerta Oracle ${c.inf.nOff}: non l'ho cambiata con la ${n.doc}.`, 8000); }
-  if (c.inf?.nOff !== String(n.doc)) { c.inf = { ...(c.inf || {}), nOff: String(n.doc) }; modificata(); }
+  const pz = n.prezzi === "acquisto" ? "acquisto" : "vendita", gia = numOracle(c, pz);
+  if (gia && gia !== String(n.doc)) { disegnaImpostCapitolo(); return toast(`${c.nome} ha già l'offerta di ${pz} ${gia}: non l'ho cambiata con la ${n.doc}.`, 8000); }
+  if (!gia) { impostaNumOracle(c, pz, String(n.doc)); modificata(); }
   disegnaOfferta();
-  toast(`Offerta Oracle ${n.doc} salvata nel capitolo ${c.nome}.`, 6000);
+  toast(`Offerta Oracle ${n.doc} salvata nel capitolo ${c.nome} (${pz}).`, 6000);
 }
 $("#prendi-numero").addEventListener("click", () => prendiNumeroOracle(true));
 window.addEventListener("focus", () => setTimeout(() => prendiNumeroOracle(), 150));
 /* L'indirizzo di Oracle resta solo in questo browser; si tolgono i parametri, che contengono la sessione. */
 const indirizzoOracle = () => { try { return localStorage.getItem("oracle-indirizzo") || ""; } catch { return ""; } };
 $("#oracle-indirizzo").addEventListener("click", () => dialogo({
-  titolo: "Indirizzo di Oracle",
-  html: `<p>Incolla l'indirizzo della pagina da aprire quando premi il pulsante. Si salva solo in questo browser. Vuoto = non aprire nulla.</p>
+  titolo: "Impostazioni per Oracle",
+  html: `<p><b>Cliente delle offerte di acquisto</b>: il codice serve per cercarlo in Oracle. Vale per tutti gli utenti dell'app.</p>
+    <div class="row" style="margin-bottom:16px"><label class="f grow">Nome<input id="oi-nome" value="${esc(S.oracleCfg?.acqNome || "TELMOTOR L5")}"></label>
+    <label class="f">Codice cliente<input id="oi-cod" class="mono" style="width:140px" value="${esc(S.oracleCfg?.acqCodice || "")}" placeholder="come in Oracle"></label></div>
+    <p><b>Pagina di Oracle</b>: incolla l'indirizzo della pagina da aprire quando premi il pulsante. Si salva solo in questo browser. Vuoto = non aprire nulla.</p>
     <input id="oi-url" type="url" style="width:100%" placeholder="https://…" value="${esc(indirizzoOracle())}">`,
   pulsanti: [{ label: "Annulla", value: "annulla" }, { label: "Salva", value: "ok", cls: "primary" }],
-  onConferma(v, d) {
+  async onConferma(v, d) {
     let u = $("#oi-url", d).value.trim();
     if (u) {
       try { const x = new URL(u); if (x.protocol !== "https:") throw 0; u = x.origin + x.pathname; }
       catch { toast("L'indirizzo deve iniziare con https://"); return false; }
     }
-    try { localStorage.setItem("oracle-indirizzo", u); toast(u ? "Indirizzo salvato." : "Indirizzo tolto."); } catch (x) { errore(x); }
+    try { localStorage.setItem("oracle-indirizzo", u); } catch (x) { errore(x); }
+    const cfg = { ...S.oracleCfg, acqNome: $("#oi-nome", d).value.trim() || "TELMOTOR L5", acqCodice: $("#oi-cod", d).value.trim() };
+    if (cfg.acqNome !== S.oracleCfg?.acqNome || cfg.acqCodice !== (S.oracleCfg?.acqCodice || "")) {
+      try { await db.salva(COLL.cfg, "oracle", cfg); S.oracleCfg = cfg; } catch (x) { errore(x); return false; }
+    }
+    if (capAtt()) disegnaImpostCapitolo();
+    toast("Impostazioni salvate.");
   },
 }));
 

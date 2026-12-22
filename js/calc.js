@@ -157,12 +157,17 @@ const valido = (sp) => (sp && !sp.errore ? sp : null);
 const generalePer = (att, testo) => { const sp = valido(leggiSconti(testo)); return sp && (!att || sp.aggiunta) ? sp : null; };
 
 /* Condizioni del capitolo, sempre complete (anche per i capitoli salvati con il vecchio modello). */
+/* Come si esporta: acquisto → sconti (l'offerta è intestata a Telmotor L5, senza cartellino, e Oracle usa i suoi listini);
+   vendita → prezzi netti (sostituiscono gli sconti di cartellino del cliente, che altrimenti si sommano).
+   out.forzato = scelto a mano. Con il listino riparametrizzato resta la scelta salvata. */
+export const formatoAuto = (prezzo) => (prezzo === "acquisto" ? "sconti" : "netti");
+export const formatoOut = (c) => (c.imp === "listino" || c.out?.forzato ? (c.out?.formato === "netti" ? "netti" : "sconti") : formatoAuto(c.out?.prezzo));
 export function condizioni(cap) {
   const c = cap.acq && cap.ven ? cap : migraCondizioni(cap);
   const k = {
     acq: { modo: c.acq?.modo === "extra" ? "extra" : "standard", gen: c.acq?.gen || "", gma: c.acq?.gma || {} },
     ven: { modo: c.ven?.modo === "listino" ? "listino" : "ricarico", ricGen: c.ven?.ricGen || "", ricGma: c.ven?.ricGma || {}, scGen: c.ven?.scGen || "", scGma: c.ven?.scGma || {} },
-    out: { prezzo: c.out?.prezzo === "acquisto" ? "acquisto" : "vendita", formato: c.out?.formato === "netti" ? "netti" : "sconti" },
+    out: { prezzo: c.out?.prezzo === "acquisto" ? "acquisto" : "vendita", formato: formatoOut(c) },
     imp: c.imp === "listino" ? "listino" : "av",
     lis: { gen: c.lis?.gen || "", gma: c.lis?.gma || {} },
   };
