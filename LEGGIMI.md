@@ -215,7 +215,7 @@ Il repository può essere pubblico: `firebase-config.js` non è un segreto. I da
 7. **GMV**: per ogni GMA del capitolo vedi venduto, acquistato, **peso** sul capitolo e margine; puoi forzare sconti e ricarico e vedi il confronto con il cartellino del cliente.
 8. **Esporta per Oracle**: un foglio "Sheet1" per capitolo (Excel, CSV o copia). Dal **Riepilogo** scarichi quelli di tutti i capitoli.
    - **Crea / Aggiorna offerta in Oracle** (in prova): le righe passano dagli appunti al preferito “Offerta Oracle”, da cliccare in Oracle a ogni pagina.
-     Senza numero si crea un'offerta nuova e il numero torna nel capitolo; con il numero si riapre quell'offerta, che va svuotata prima di rimettere le righe.
+     Senza numero si crea un'offerta nuova (il cliente si cerca dal codice) e il numero torna nel capitolo; con il numero si riapre quell'offerta, che va svuotata prima di rimettere le righe.
      Creazione, eliminazione delle righe e “Importa Righe” li confermi sempre tu. Duplicando un'offerta o un capitolo il numero Oracle non si copia.
 9. **Riepilogo** (ex ANALISI PACCHETTO): per capitolo venduto, acquistato, materiale, attività, ricarico e margine, con i totali dell'offerta.
 10. **Database**: clicca un articolo per modificarlo. Se cambi un prezzo o uno sconto la data di aggiornamento diventa quella di oggi.

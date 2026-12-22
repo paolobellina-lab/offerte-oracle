@@ -2979,7 +2979,7 @@ $("#invia-oracle").addEventListener("click", suCap((c) => {
   if (!righe.length) return toast("Nessuna riga da inviare.");
   controllaCapitolati(c, async () => {
     const cli = clienteOff();
-    const pacco = { v: 1, doc, off: S.off.id, cli: cli ? [cli.nome, cli.codice].filter(Boolean).join(" · ") : "", rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
+    const pacco = { v: 1, doc, off: S.off.id, cli: cli ? [cli.nome, cli.codice].filter(Boolean).join(" · ") : "", cliCod: String(cli?.codice || "").trim(), cliNome: cli?.nome || "", rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
     try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
     catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
     if (!doc) attesaOracle({ off: S.off.id, cap: c.nome, quando: pacco.quando });
