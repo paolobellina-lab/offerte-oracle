@@ -561,7 +561,7 @@ function disegnaElencoOfferte() {
     const cons = o.stato === "consegnata";
     return `<tr class="cliccabile ${cons ? "off-consegnata" : "off-lavorazione"}" data-id="${esc(o.id)}">
       <td class="fam-cel">${esc(campiRif(o).famiglia)}</td>
-      <td>${(() => { const r = campiRif(o); return (r.rif ? `<b class="mono">${esc(r.rif)}</b>${r.lavoro ? " - " + esc(r.lavoro) : ""}` : `<b>${esc(o.nome || "(senza riferimento)")}</b>`) + (versioniDi(o).length > 1 || versDi(o) > 1 ? ` <span class="badge info" title="${versioniDi(o).length} revisioni">Rev. ${revTxt(versDi(o))}</span>` : ""); })()}${nelleRighe.has(o.id) ? ` <span class="badge info" title="La ricerca è stata trovata negli articoli dell'offerta">trovato negli articoli</span>` : ""}</td><td>${esc(nomeCli(o.cliente))}</td>
+      <td>${(() => { const r = campiRif(o); return (r.rif ? `<b class="mono">${esc(r.rif)}</b>${r.lavoro ? " - " + esc(r.lavoro) : ""}` : `<b>${esc(o.nome || "(senza riferimento)")}</b>`) + (versioniDi(o).length > 1 || versDi(o) > 1 ? ` <span class="badge info" title="${versioniDi(o).length} revisioni">Rev. ${revTxt(versDi(o))}</span>` : ""); })()}${nelleRighe.has(o.id) ? ` <span class="badge info" title="La ricerca è stata trovata negli articoli dell'offerta">trovato negli articoli</span>` : ""}${String(o.note || "").trim() ? ` <span class="note-off" data-note-off="${esc(o.id)}" aria-label="Note dell'offerta">📝</span>` : ""}</td><td>${esc(nomeCli(o.cliente))}</td>
       <td class="small">${capitoliOff(o).map((c) => `<span class="badge info">${esc(c.nome)}</span>`).join(" ")}</td>
       <td class="num">${t.righe}</td><td class="num">${euro(t.venduto)}</td>
       <td class="num">${t.venduto ? pctTxt(marginePct(t.venduto, t.acquistato)) || "0%" : ""}</td>
@@ -5720,3 +5720,20 @@ function sistemaSottomenu(sub) {
 }
 document.addEventListener("mouseover", (e) => { const s = e.target.closest?.(".dx-sub"); if (s && !s.contains(e.relatedTarget)) requestAnimationFrame(() => sistemaSottomenu(s)); });
 document.addEventListener("focusin", (e) => { const s = e.target.closest?.(".dx-sub"); if (s) requestAnimationFrame(() => sistemaSottomenu(s)); });
+
+/* Elenco offerte: passando sull'icona 📝 compaiono le note dell'offerta (quelle del riquadro "Note dell'offerta"). */
+{
+  const pop = document.createElement("div"); pop.className = "note-pop"; pop.hidden = true; document.body.appendChild(pop);
+  const mostra = (el, e) => {
+    const o = S.offerte.find((x) => x.id === el.dataset.noteOff); if (!o) return;
+    pop.textContent = String(o.note || "").trim(); pop.hidden = false;
+    const r = pop.getBoundingClientRect();
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = Math.max(8, innerWidth - r.width - 8);
+    if (y + r.height > innerHeight - 8) y = Math.max(8, e.clientY - r.height - 10);
+    pop.style.left = x + "px"; pop.style.top = y + "px";
+  };
+  document.addEventListener("mouseover", (e) => { const el = e.target.closest?.("[data-note-off]"); if (el) mostra(el, e); });
+  document.addEventListener("mousemove", (e) => { const el = e.target.closest?.("[data-note-off]"); if (el) mostra(el, e); else if (!pop.hidden) pop.hidden = true; });
+  document.addEventListener("scroll", () => { pop.hidden = true; }, true);
+}
