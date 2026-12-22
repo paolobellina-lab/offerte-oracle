@@ -434,7 +434,7 @@ function duplicaCapitolo(c) {
       const nome = $("#dc-nome", d).value.trim();
       if (!nome) { toast("Scrivi il nome."); return false; }
       if (S.off.capitoli.some((x) => x.nome === nome)) { toast("C'è già un capitolo con questo nome."); return false; }
-      const k = structuredClone(c);
+      const k = senzaDatiOracle(structuredClone(c));
       k.nome = nome; k.base = dbNome(c); if (k.base === nome) delete k.base;
       const nuoviId = new Map((k.righe || []).map((r) => [r.id, db.nuovoId()]));
       k.righe = (k.righe || []).map((r) => ({ ...r, id: nuoviId.get(r.id), ...(r.spalma ? { spalma: { ...r.spalma, su: r.spalma.su.map((x) => nuoviId.get(x)).filter(Boolean) } } : {}) }));
@@ -599,6 +599,7 @@ async function duplica(o) {
   const rr = campiRif(o), lav = (rr.lavoro || o.nome || "Offerta") + " (copia)";
   const n = { ...normalizza(o), id: db.nuovoId(), gruppo: null, versione: 1, famiglia: rr.famiglia, rif: "", lavoro: lav, nome: lav, stato: "lavorazione",
     creatoIl: Date.now(), aggiornatoIl: Date.now(), creatoDa: S.utente?.email || "" };
+  n.capitoli = structuredClone(n.capitoli || []).map(senzaDatiOracle); // la copia non è ancora in Oracle
   try { await db.salva(COLL.off, n.id, n); toast("Offerta duplicata"); apriOfferta(n.id, false, n); } catch (x) { errore(x); }
 }
 
@@ -867,6 +868,7 @@ function disegnaImpostCapitolo() {
   seg($("#c-sottocap"), ["SI", "NO"], c.sottocapitoli ? "SI" : "NO");
   $("#c-linea").value = c.lineaPartenza ?? 10;
   $("#c-magazzino").value = c.magazzino ?? "BG";
+  if (document.activeElement !== $("#c-noff")) $("#c-noff").value = c.inf?.nOff || "";
   const ricarico = c.ven.modo === "ricarico" && !lis;
   $("#c-target-calcola").textContent = ricarico ? "Calcola il ricarico" : "Calcola lo sconto";
   $("#c-target-nota").textContent = lis ? "Imposta lo sconto di listino generale per arrivare a quel totale di listino."
@@ -2947,6 +2949,39 @@ $("#copia-righe").addEventListener("click", suCap(async (c) => {
   const tsv = [COLONNE_ORACLE, ...righe].map((r) => r.map(f).join("\t")).join("\n");
   try { await navigator.clipboard.writeText(tsv); toast(`Copiate ${righe.length} righe con le intestazioni`); }
   catch { toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
+}));
+
+/* Invia a Oracle: le righe vanno negli appunti con il numero dell'offerta Oracle del capitolo (lo stesso dell'informativa).
+   In Oracle il preferito "Carica righe" le legge e controlla di essere in quell'offerta. "Importa Righe" resta all'utente. */
+const senzaDatiOracle = (c) => { if (c.inf) { delete c.inf.nOff; delete c.inf.dataOff; delete c.inf.oracle; } return c; };
+function totaleEsportato(c) {
+  const k = condizioni(c), { ricarichi } = opzCap(c);
+  return c.righe.reduce((t, r) => {
+    if (!num(r.qta) || esclusoDaExport(r, c) || !codiceOracle(r)) return t;
+    const x = calcolaRiga(r, c, ricarichi);
+    return t + (k.out.prezzo === "acquisto" ? x.acq.totale : x.totale);
+  }, 0);
+}
+$("#c-noff").addEventListener("change", suCap((c, e) => {
+  const v = e.target.value.trim();
+  e.target.value = v;
+  if (v === (c.inf?.nOff || "")) return;
+  // numero nuovo: data e importi letti dal PDF dell'offerta di prima non valgono più
+  senzaDatiOracle(c);
+  c.inf = { ...(c.inf || {}), nOff: v };
+  modificata();
+}));
+$("#invia-oracle").addEventListener("click", suCap((c) => {
+  const doc = $("#c-noff").value.trim();
+  if (!/^\d{3,}$/.test(doc)) { $("#c-noff").focus(); return toast("Scrivi il numero dell'offerta Oracle (solo cifre)."); }
+  const { righe } = datiOracle(c);
+  if (!righe.length) return toast("Nessuna riga da inviare.");
+  controllaCapitolati(c, async () => {
+    const pacco = { v: 1, doc, rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
+    try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
+    catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
+    toast(`${righe.length} righe pronte per l'offerta ${doc}. Aprila in Oracle e clicca il preferito “Carica righe”.`, 8000);
+  });
 }));
 
 /* ================= Catalogo ================= */
