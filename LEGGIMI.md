@@ -214,9 +214,9 @@ Il repository può essere pubblico: `firebase-config.js` non è un segreto. I da
    Seleziona delle righe per **duplicarle in fondo con una nuova nota** (es. da "posizione A_1" a "posizione A_2"), cambiare la nota, spostarle o toglierle. ↑ ↓ ⧉ ✎ su ogni riga.
 7. **GMV**: per ogni GMA del capitolo vedi venduto, acquistato, **peso** sul capitolo e margine; puoi forzare sconti e ricarico e vedi il confronto con il cartellino del cliente.
 8. **Esporta per Oracle**: un foglio "Sheet1" per capitolo (Excel, CSV o copia). Dal **Riepilogo** scarichi quelli di tutti i capitoli.
-   - **Invia a Oracle** (in prova): scrivi il numero dell'offerta già creata in Oracle, premi il pulsante, apri l'offerta in Oracle e clicca il preferito
-     “Carica righe”. Il preferito controlla che il numero sia lo stesso e mette il file in “Importa da Excel”; “Importa Righe” lo premi tu.
-     Duplicando un'offerta o un capitolo il numero Oracle non si copia.
+   - **Crea / Aggiorna offerta in Oracle** (in prova): le righe passano dagli appunti al preferito “Offerta Oracle”, da cliccare in Oracle a ogni pagina.
+     Senza numero si crea un'offerta nuova e il numero torna nel capitolo; con il numero si riapre quell'offerta, che va svuotata prima di rimettere le righe.
+     Creazione, eliminazione delle righe e “Importa Righe” li confermi sempre tu. Duplicando un'offerta o un capitolo il numero Oracle non si copia.
 9. **Riepilogo** (ex ANALISI PACCHETTO): per capitolo venduto, acquistato, materiale, attività, ricarico e margine, con i totali dell'offerta.
 10. **Database**: clicca un articolo per modificarlo. Se cambi un prezzo o uno sconto la data di aggiornamento diventa quella di oggi.
    - **Tratta come articolo generico**: l'articolo tiene precodice e codice veri, ma in Oracle va come P000ARTICOLO_GEN con prezzo netto,

@@ -869,6 +869,7 @@ function disegnaImpostCapitolo() {
   $("#c-linea").value = c.lineaPartenza ?? 10;
   $("#c-magazzino").value = c.magazzino ?? "BG";
   if (document.activeElement !== $("#c-noff")) $("#c-noff").value = c.inf?.nOff || "";
+  $("#invia-oracle").textContent = c.inf?.nOff ? `➤ Aggiorna offerta ${c.inf.nOff}` : "➤ Crea offerta in Oracle";
   const ricarico = c.ven.modo === "ricarico" && !lis;
   $("#c-target-calcola").textContent = ricarico ? "Calcola il ricarico" : "Calcola lo sconto";
   $("#c-target-nota").textContent = lis ? "Imposta lo sconto di listino generale per arrivare a quel totale di listino."
@@ -2952,7 +2953,7 @@ $("#copia-righe").addEventListener("click", suCap(async (c) => {
 }));
 
 /* Invia a Oracle: le righe vanno negli appunti con il numero dell'offerta Oracle del capitolo (lo stesso dell'informativa).
-   In Oracle il preferito "Carica righe" le legge e controlla di essere in quell'offerta. "Importa Righe" resta all'utente. */
+   In Oracle il preferito "Offerta Oracle" le legge e controlla di essere in quell'offerta. "Importa Righe" resta all'utente. */
 const senzaDatiOracle = (c) => { if (c.inf) { delete c.inf.nOff; delete c.inf.dataOff; delete c.inf.oracle; } return c; };
 function totaleEsportato(c) {
   const k = condizioni(c), { ricarichi } = opzCap(c);
@@ -2969,19 +2970,68 @@ $("#c-noff").addEventListener("change", suCap((c, e) => {
   // numero nuovo: data e importi letti dal PDF dell'offerta di prima non valgono più
   senzaDatiOracle(c);
   c.inf = { ...(c.inf || {}), nOff: v };
-  modificata();
+  modificata(); disegnaImpostCapitolo();
 }));
 $("#invia-oracle").addEventListener("click", suCap((c) => {
   const doc = $("#c-noff").value.trim();
-  if (!/^\d{3,}$/.test(doc)) { $("#c-noff").focus(); return toast("Scrivi il numero dell'offerta Oracle (solo cifre)."); }
+  if (doc && !/^\d{3,}$/.test(doc)) { $("#c-noff").focus(); return toast("Il numero dell'offerta Oracle ha solo cifre. Lascialo vuoto per crearne una nuova."); }
   const { righe } = datiOracle(c);
   if (!righe.length) return toast("Nessuna riga da inviare.");
   controllaCapitolati(c, async () => {
-    const pacco = { v: 1, doc, rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
+    const cli = clienteOff();
+    const pacco = { v: 1, doc, off: S.off.id, cli: cli ? [cli.nome, cli.codice].filter(Boolean).join(" · ") : "", rif: S.off.nome || "", cap: c.nome, quando: Date.now(), totale: Math.round(totaleEsportato(c) * 100) / 100, prezzi: c.out.prezzo, righe };
     try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
     catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
-    toast(`${righe.length} righe pronte per l'offerta ${doc}. Aprila in Oracle e clicca il preferito “Carica righe”.`, 8000);
+    if (!doc) attesaOracle({ off: S.off.id, cap: c.nome, quando: pacco.quando });
+    const url = indirizzoOracle();
+    if (url) window.open(url, "_blank", "noopener");
+    toast(`${righe.length} righe pronte. In Oracle clicca il preferito “Offerta Oracle”.`, 8000);
   });
+}));
+
+/* Numero dell'offerta appena creata: il preferito lo mette negli appunti e l'app lo prende quando torna in primo piano.
+   Si leggono gli appunti solo se si sta aspettando un numero, e si accetta solo la risposta a quell'invio. */
+function attesaOracle(v) {
+  try {
+    if (v === undefined) return JSON.parse(localStorage.getItem("oracle-attesa") || "null");
+    if (v) localStorage.setItem("oracle-attesa", JSON.stringify(v)); else localStorage.removeItem("oracle-attesa");
+  } catch { /* senza memoria del browser il numero si scrive a mano */ }
+  return null;
+}
+async function prendiNumeroOracle() {
+  const a = attesaOracle(); if (!a) return;
+  let n;
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.startsWith("OFFERTE-ORACLE-NUMERO ")) return;
+    n = JSON.parse(t.slice(22));
+  } catch { return; }
+  if (n.off !== a.off || n.quando !== a.quando || !/^\d{3,}$/.test(String(n.doc))) return;
+  if (S.off?.id !== n.off) return toast(`L'offerta Oracle ${n.doc} è del capitolo ${n.cap}: apri la sua offerta e torna su questa pagina per salvarla.`, 8000);
+  const c = S.off.capitoli.find((x) => x.nome === n.cap);
+  if (!c) return toast(`Offerta Oracle ${n.doc}: il capitolo ${n.cap} non c'è più. Scrivi il numero a mano.`, 8000);
+  attesaOracle(null);
+  if (c.inf?.nOff && c.inf.nOff !== String(n.doc)) return toast(`${c.nome} ha già l'offerta Oracle ${c.inf.nOff}: non l'ho cambiata con la ${n.doc}.`, 8000);
+  c.inf = { ...(c.inf || {}), nOff: String(n.doc) };
+  modificata(); disegnaOfferta();
+  toast(`Offerta Oracle ${n.doc} salvata nel capitolo ${c.nome}.`, 6000);
+}
+window.addEventListener("focus", () => setTimeout(prendiNumeroOracle, 150));
+/* L'indirizzo di Oracle resta solo in questo browser; si tolgono i parametri, che contengono la sessione. */
+const indirizzoOracle = () => { try { return localStorage.getItem("oracle-indirizzo") || ""; } catch { return ""; } };
+$("#oracle-indirizzo").addEventListener("click", () => dialogo({
+  titolo: "Indirizzo di Oracle",
+  html: `<p>Incolla l'indirizzo della pagina da aprire quando premi il pulsante. Si salva solo in questo browser. Vuoto = non aprire nulla.</p>
+    <input id="oi-url" type="url" style="width:100%" placeholder="https://…" value="${esc(indirizzoOracle())}">`,
+  pulsanti: [{ label: "Annulla", value: "annulla" }, { label: "Salva", value: "ok", cls: "primary" }],
+  onConferma(v, d) {
+    let u = $("#oi-url", d).value.trim();
+    if (u) {
+      try { const x = new URL(u); if (x.protocol !== "https:") throw 0; u = x.origin + x.pathname; }
+      catch { toast("L'indirizzo deve iniziare con https://"); return false; }
+    }
+    try { localStorage.setItem("oracle-indirizzo", u); toast(u ? "Indirizzo salvato." : "Indirizzo tolto."); } catch (x) { errore(x); }
+  },
 }));
 
 /* ================= Catalogo ================= */
