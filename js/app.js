@@ -2984,8 +2984,9 @@ function impostaNumOracle(c, prezzo, v) {
   c.inf = { ...(c.inf || {}), nOff: v, ...(nAcq ? { nAcq } : {}) };
 }
 /* L'acquisto è sempre intestato a Telmotor L5; il codice cliente si imposta una volta (oracle_config/oracle). */
+const ACQ_STD = { nome: "TELMOTOR L5", codice: "T00065" }; // valori di partenza, si cambiano in "⚙ Oracle"
 function destinatarioOracle(c) {
-  if (c.out.prezzo === "acquisto") return { nome: S.oracleCfg?.acqNome || "TELMOTOR L5", codice: S.oracleCfg?.acqCodice || "" };
+  if (c.out.prezzo === "acquisto") return { nome: S.oracleCfg?.acqNome || ACQ_STD.nome, codice: S.oracleCfg?.acqCodice || ACQ_STD.codice };
   const cli = clienteOff();
   return { nome: cli?.nome || "", codice: String(cli?.codice || "").trim() };
 }
@@ -3060,8 +3061,8 @@ const indirizzoOracle = () => { try { return localStorage.getItem("oracle-indiri
 $("#oracle-indirizzo").addEventListener("click", () => dialogo({
   titolo: "Impostazioni per Oracle",
   html: `<p><b>Cliente delle offerte di acquisto</b>: il codice serve per cercarlo in Oracle. Vale per tutti gli utenti dell'app.</p>
-    <div class="row" style="margin-bottom:16px"><label class="f grow">Nome<input id="oi-nome" value="${esc(S.oracleCfg?.acqNome || "TELMOTOR L5")}"></label>
-    <label class="f">Codice cliente<input id="oi-cod" class="mono" style="width:140px" value="${esc(S.oracleCfg?.acqCodice || "")}" placeholder="come in Oracle"></label></div>
+    <div class="row" style="margin-bottom:16px"><label class="f grow">Nome<input id="oi-nome" value="${esc(S.oracleCfg?.acqNome || ACQ_STD.nome)}"></label>
+    <label class="f">Codice cliente<input id="oi-cod" class="mono" style="width:140px" value="${esc(S.oracleCfg?.acqCodice || ACQ_STD.codice)}" placeholder="come in Oracle"></label></div>
     <p><b>Pagina di Oracle</b>: incolla l'indirizzo della pagina da aprire quando premi il pulsante. Si salva solo in questo browser. Vuoto = non aprire nulla.</p>
     <input id="oi-url" type="url" style="width:100%" placeholder="https://…" value="${esc(indirizzoOracle())}">`,
   pulsanti: [{ label: "Annulla", value: "annulla" }, { label: "Salva", value: "ok", cls: "primary" }],
@@ -3072,7 +3073,7 @@ $("#oracle-indirizzo").addEventListener("click", () => dialogo({
       catch { toast("L'indirizzo deve iniziare con https://"); return false; }
     }
     try { localStorage.setItem("oracle-indirizzo", u); } catch (x) { errore(x); }
-    const cfg = { ...S.oracleCfg, acqNome: $("#oi-nome", d).value.trim() || "TELMOTOR L5", acqCodice: $("#oi-cod", d).value.trim() };
+    const cfg = { ...S.oracleCfg, acqNome: $("#oi-nome", d).value.trim() || ACQ_STD.nome, acqCodice: $("#oi-cod", d).value.trim() };
     if (cfg.acqNome !== S.oracleCfg?.acqNome || cfg.acqCodice !== (S.oracleCfg?.acqCodice || "")) {
       try { await db.salva(COLL.cfg, "oracle", cfg); S.oracleCfg = cfg; } catch (x) { errore(x); return false; }
     }
