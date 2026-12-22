@@ -870,6 +870,7 @@ function disegnaImpostCapitolo() {
   $("#c-magazzino").value = c.magazzino ?? "BG";
   if (document.activeElement !== $("#c-noff")) $("#c-noff").value = c.inf?.nOff || "";
   $("#invia-oracle").textContent = c.inf?.nOff ? `➤ Aggiorna offerta ${c.inf.nOff}` : "➤ Crea offerta in Oracle";
+  $("#prendi-numero").hidden = !!c.inf?.nOff;
   const ricarico = c.ven.modo === "ricarico" && !lis;
   $("#c-target-calcola").textContent = ricarico ? "Calcola il ricarico" : "Calcola lo sconto";
   $("#c-target-nota").textContent = lis ? "Imposta lo sconto di listino generale per arrivare a quel totale di listino."
@@ -2998,25 +2999,28 @@ function attesaOracle(v) {
   } catch { /* senza memoria del browser il numero si scrive a mano */ }
   return null;
 }
-async function prendiNumeroOracle() {
-  const a = attesaOracle(); if (!a) return;
-  let n;
-  try {
-    const t = await navigator.clipboard.readText();
-    if (!t.startsWith("OFFERTE-ORACLE-NUMERO ")) return;
-    n = JSON.parse(t.slice(22));
-  } catch { return; }
-  if (n.off !== a.off || n.quando !== a.quando || !/^\d{3,}$/.test(String(n.doc))) return;
-  if (S.off?.id !== n.off) return toast(`L'offerta Oracle ${n.doc} è del capitolo ${n.cap}: apri la sua offerta e torna su questa pagina per salvarla.`, 8000);
+async function prendiNumeroOracle(aMano = false) {
+  if (!aMano && !attesaOracle()) return;
+  let t = "", n;
+  try { t = await navigator.clipboard.readText(); }
+  catch { if (aMano) toast("Il browser non permette di leggere gli appunti: scrivi il numero a mano.", 6000); return; }
+  try { n = t.startsWith("OFFERTE-ORACLE-NUMERO ") ? JSON.parse(t.slice(22)) : null; } catch { n = null; }
+  if (!n || !/^\d{3,}$/.test(String(n.doc))) {
+    if (aMano) toast("Negli appunti non c'è il numero. In Oracle, nell'offerta, clicca il preferito e premi “Copia numero per l'app”.", 8000);
+    return;
+  }
+  // conta l'offerta dell'app, non il singolo invio: premendo due volte "Crea offerta" il numero andava perso
+  if (S.off?.id !== n.off) return toast(`L'offerta Oracle ${n.doc} è del capitolo ${n.cap} di un'altra offerta: aprila e torna su questa pagina per salvarla.`, 8000);
   const c = S.off.capitoli.find((x) => x.nome === n.cap);
   if (!c) return toast(`Offerta Oracle ${n.doc}: il capitolo ${n.cap} non c'è più. Scrivi il numero a mano.`, 8000);
   attesaOracle(null);
-  if (c.inf?.nOff && c.inf.nOff !== String(n.doc)) return toast(`${c.nome} ha già l'offerta Oracle ${c.inf.nOff}: non l'ho cambiata con la ${n.doc}.`, 8000);
-  c.inf = { ...(c.inf || {}), nOff: String(n.doc) };
-  modificata(); disegnaOfferta();
+  if (c.inf?.nOff && c.inf.nOff !== String(n.doc)) { disegnaImpostCapitolo(); return toast(`${c.nome} ha già l'offerta Oracle ${c.inf.nOff}: non l'ho cambiata con la ${n.doc}.`, 8000); }
+  if (c.inf?.nOff !== String(n.doc)) { c.inf = { ...(c.inf || {}), nOff: String(n.doc) }; modificata(); }
+  disegnaOfferta();
   toast(`Offerta Oracle ${n.doc} salvata nel capitolo ${c.nome}.`, 6000);
 }
-window.addEventListener("focus", () => setTimeout(prendiNumeroOracle, 150));
+$("#prendi-numero").addEventListener("click", () => prendiNumeroOracle(true));
+window.addEventListener("focus", () => setTimeout(() => prendiNumeroOracle(), 150));
 /* L'indirizzo di Oracle resta solo in questo browser; si tolgono i parametri, che contengono la sessione. */
 const indirizzoOracle = () => { try { return localStorage.getItem("oracle-indirizzo") || ""; } catch { return ""; } };
 $("#oracle-indirizzo").addEventListener("click", () => dialogo({
