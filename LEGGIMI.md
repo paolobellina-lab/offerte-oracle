@@ -215,7 +215,7 @@ Il repository può essere pubblico: `firebase-config.js` non è un segreto. I da
 7. **GMV**: per ogni GMA del capitolo vedi venduto, acquistato, **peso** sul capitolo e margine; puoi forzare sconti e ricarico e vedi il confronto con il cartellino del cliente.
 8. **Esporta per Oracle**: un foglio "Sheet1" per capitolo (Excel, CSV o copia). Dal **Riepilogo** scarichi quelli di tutti i capitoli.
    - **Acquisto / Vendita**: Acquisto seleziona da solo Sconti (offerta intestata a Telmotor L5, senza cartellino), Vendita seleziona Prezzi netti
-     (sostituiscono il cartellino del cliente). Si può forzare a mano. Ogni capitolo ha due numeri Oracle, uno per l'acquisto e uno per la vendita.
+     (sostituiscono il cartellino del cliente). Si può forzare a mano. Con **Listino / cartellino** non si compilano né netti né sconti: i prezzi li mette Oracle. Ogni capitolo ha due numeri Oracle, uno per l'acquisto e uno per la vendita.
    - Con le righe partono anche il **Numero Ordine Cliente** (vendita: OF_TE…_FIRE come nell'informativa; acquisto: AN_TLM_FIRE) e le **Note di Coda** (il testo di “Note per Oracle”).
    - In **Impostazioni › Oracle** ci sono l'indirizzo di Oracle (aperto dai due pulsanti) e il cliente delle offerte di acquisto.
    - **Crea / Aggiorna offerta in Oracle** (in prova): le righe passano dagli appunti al preferito “Offerta Oracle”, da cliccare in Oracle a ogni pagina.

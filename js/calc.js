@@ -8,7 +8,7 @@ export const MODI_VEN = { ricarico: "Ricarico", listino: "Listino / sconto" };
 // impostazione del capitolo: acquisto e vendita, oppure solo un listino riparametrizzato per tutti gli articoli
 export const IMPOSTAZIONI = { av: "Acquisto / vendita", listino: "Listino" };
 export const OUT_PREZZO = { vendita: "Vendita", acquisto: "Acquisto" };
-export const OUT_FORMATO = { sconti: "Sconti", netti: "Prezzi netti" };
+export const OUT_FORMATO = { sconti: "Sconti", netti: "Prezzi netti", cartellino: "Listino / cartellino" };
 
 // Intestazioni di Sheet1, identiche all'Excel (anche lo spazio finale di "Prezzo Netto ").
 export const COLONNE_ORACLE = [
@@ -80,7 +80,7 @@ export function prezzoListino(r) {
    Ogni capitolo dell'offerta ha:
    acq = { modo: "standard" | "extra", gen: "…", gma: { GMA: "…" } }
    ven = { modo: "ricarico" | "listino", ricGen, ricGma: {}, scGen, scGma: {} }
-   out = { prezzo: "vendita" | "acquisto", formato: "sconti" | "netti" }
+   out = { prezzo: "vendita" | "acquisto", formato: "sconti" | "netti" | "cartellino" (né netto né sconti: prezzo di Oracle) }
    Gli sconti si scrivono come testo, in percentuale:
      "75+15" = sconti in cascata al posto dello standard dell'articolo;
      "55"    = al posto dello standard;
@@ -161,7 +161,7 @@ const generalePer = (att, testo) => { const sp = valido(leggiSconti(testo)); ret
    vendita → prezzi netti (sostituiscono gli sconti di cartellino del cliente, che altrimenti si sommano).
    out.forzato = scelto a mano. Con il listino riparametrizzato resta la scelta salvata. */
 export const formatoAuto = (prezzo) => (prezzo === "acquisto" ? "sconti" : "netti");
-export const formatoOut = (c) => (c.imp === "listino" || c.out?.forzato ? (c.out?.formato === "netti" ? "netti" : "sconti") : formatoAuto(c.out?.prezzo));
+export const formatoOut = (c) => (c.imp === "listino" || c.out?.forzato ? (OUT_FORMATO[c.out?.formato] ? c.out.formato : "sconti") : formatoAuto(c.out?.prezzo));
 export function condizioni(cap) {
   const c = cap.acq && cap.ven ? cap : migraCondizioni(cap);
   const k = {
@@ -385,9 +385,10 @@ export function righeOracle(off, opz = {}) {
     // acquisto (il prezzo che Oracle conosce), anche negativo se il prezzo supera il listino.
     // Attività tecnica e generici vanno sempre a prezzo netto.
     let conNetto = k.out.formato === "netti" || codice === "PITATT.TEC" || isGenerico(r);
-    if (!conNetto && !la) { conNetto = true; avvisi.push(`Senza listino acquisto, va a prezzo netto: ${codice} ${r.nOrdine || ""}`); }
+    const diOracle = k.out.formato === "cartellino" && !conNetto; // né netto né sconti: listino e cartellino li mette Oracle
+    if (!conNetto && !diOracle && !la) { conNetto = true; avvisi.push(`Senza listino acquisto, va a prezzo netto: ${codice} ${r.nOrdine || ""}`); }
     const prezzoNetto = conNetto ? arrot(v.unitario) : "";
-    const sc = conNetto ? "" : arrot((1 - v.unitario / la) * 100);
+    const sc = conNetto || diOracle ? "" : arrot((1 - v.unitario / la) * 100);
     out.push([
       linea, codice, off.magazzino || "BG", arrot(v.qta),
       off.sottocapitoli ? (r.capitolato || "") : "", // capitolato dell'offerta, non il sottocapitolo del database
@@ -411,6 +412,11 @@ export const gmaGenerico = (g, forn) => {
   const f = String(forn || voceGma(g)?.fornitore || "").toUpperCase().replace(/\s+/g, " ").trim();
   return c === "ARTGEN" || f === "ARTICOLI GENERICI";
 };
+/* Sconto di cartellino di un cliente per un GMA; null se non censito. */
+export function scontoCartellino(cliente, gmv, forn) {
+  const proprio = cliente?.sconti?.[gmv], v = proprio !== undefined && proprio !== "" && proprio !== null ? proprio : cliente?.sconti?.[gmaOracle(gmv, forn)];
+  return v === undefined || v === null || v === "" || v === "NC" ? null : num(v);
+}
 export function controlloCartellino(off, cliente, opz = {}) {
   if (!cliente) return [];
   const { righe } = calcolaOfferta(off, opz);

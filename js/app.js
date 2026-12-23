@@ -1,7 +1,7 @@
 import * as db from "./firebase.js";
 import {
   CAMPI_SCONTO, MODI_ACQ, MODI_VEN, IMPOSTAZIONI, OUT_PREZZO, OUT_FORMATO, COLONNE_ORACLE, num, isAttivita, codiceOracle, prezzoListino,
-  listinoCalcolato, calcolaRiga, calcolaOfferta, righeOracle, formatoAuto, formatoOut, controlloCartellino, freschezza, ordinaRighe,
+  listinoCalcolato, calcolaRiga, calcolaOfferta, righeOracle, formatoAuto, formatoOut, controlloCartellino, scontoCartellino, freschezza, ordinaRighe,
   riepilogoCapitolo, ricaricoPct, marginePct, vendutaPerTarget, isGenerico, notePreRiga, notePostRiga, esclusoDaExport,
   codiceArticolo, statoPrezzo, CODICE_GENERICO, condizioni, migraCondizioni, leggiSconti, leggiRicarico, testoValido,
   fattoreStandard, pctTesto, impostaStandardGma, scontiEffettivi, standardGma, haScontiPropri, voceGma, gmaGenerico, gmaOracle,
@@ -891,8 +891,9 @@ function disegnaImpostCapitolo() {
     : "Imposta lo sconto generale sul listino per arrivare a quel totale (condizione a pacchetto).";
   const forzato = c.imp !== "listino" && c.out.forzato;
   $("#c-out-nota").classList.toggle("nota-forzata", !!forzato);
-  $("#c-out-nota").textContent = (forzato ? `Forzato a mano: per ${c.out.prezzo === "acquisto" ? "l'acquisto di solito si usano gli Sconti" : "la vendita di solito si usano i Prezzi netti (con gli Sconti Oracle somma anche il cartellino del cliente)"}. ` : "") + (c.out.formato === "netti"
+  $("#c-out-nota").textContent = (forzato ? `Forzato a mano: per ${c.out.prezzo === "acquisto" ? "l'acquisto di solito si usano gli Sconti" : "la vendita di solito si usano i Prezzi netti" + (c.out.formato === "sconti" ? " (con gli Sconti Oracle somma anche il cartellino del cliente)" : "")}. ` : "") + (c.out.formato === "netti"
     ? "Si compila solo la colonna Prezzo Netto."
+    : c.out.formato === "cartellino" ? "Non si compilano né il Prezzo Netto né gli sconti: Oracle usa il suo listino e il cartellino del cliente. Attività tecnica e generici vanno sempre a prezzo netto."
     : "Si compila solo Sconto 3 [%]: un unico sconto sul listino acquisto, che somma tutti gli sconti e i ricarichi (negativo se il prezzo supera il listino). Attività tecnica e generici vanno sempre a prezzo netto.");
 }
 const suCap = (fn) => (e) => { const c = capAtt(); if (!c) return; aggiornaCondizioni(c); fn(c, e); };
@@ -2850,7 +2851,7 @@ function impostaEScarica(c) {
         ${lis ? campo("File", segHtml("ie-file", ["computo", "oracle"], st.file, (v) => (v === "computo" ? "Computo a listino" : "Foglio Oracle"))) : ""}
         ${lis ? `<label class="f ie-computo">Titolo del computo<input id="ie-titolo" style="width:260px" value="${esc(c.titoloComputo || c.nome)}"></label>` : ""}
         ${campo("Prezzi da esportare", segHtml("ie-prezzo", ["vendita", "acquisto"], st.prezzo, (v) => (v === "vendita" && lis ? "Listino" : OUT_PREZZO[v])))}
-        ${campo("Come", segHtml("ie-formato", ["sconti", "netti"], st.formato, (v) => OUT_FORMATO[v]))}
+        ${campo("Come", segHtml("ie-formato", Object.keys(OUT_FORMATO), st.formato, (v) => OUT_FORMATO[v]))}
         ${campo("Capitolati in Oracle", segHtml("ie-sotto", ["SI", "NO"], st.sotto ? "SI" : "NO", (v) => v))}
         <label class="f">N° partenza righe<input id="ie-linea" type="number" min="0" step="10" style="width:100px" value="${esc(c.lineaPartenza ?? 10)}"></label>
         <label class="f">Magazzino<input id="ie-mag" maxlength="10" style="width:80px" value="${esc(c.magazzino ?? "BG")}"></label>
@@ -2998,10 +2999,15 @@ function destinatarioOracle(c) {
 }
 /* Totale di ogni linea esportata, nello stesso ordine: in Oracle il preferito li confronta con i suoi. */
 function attesiOracle(c) {
-  const k = condizioni(c), { ricarichi } = opzCap(c);
+  const k = condizioni(c), { ricarichi } = opzCap(c), acq = k.out.prezzo === "acquisto", cli = clienteOff();
   return c.righe.filter((r) => num(r.qta) && !esclusoDaExport(r, c) && codiceOracle(r)).map((r) => {
+    if (k.out.formato === "cartellino" && codiceOracle(r) !== "PITATT.TEC" && !isGenerico(r)) {
+      // prezzo di Oracle: listino, meno il cartellino del cliente in vendita; null = non calcolabile (non censito o senza listino)
+      const la = num(r.listinoAcquisto), sc = acq ? 0 : scontoCartellino(cli, r.gmv, r.fornitore);
+      return la && sc !== null ? Math.round(la * (1 - sc) * num(r.qta) * 10000) / 10000 : null;
+    }
     const x = calcolaRiga(r, c, ricarichi);
-    return Math.round((k.out.prezzo === "acquisto" ? x.acq.totale : x.totale) * 10000) / 10000;
+    return Math.round((acq ? x.acq.totale : x.totale) * 10000) / 10000;
   });
 }
 $("#c-noff").addEventListener("change", suCap((c, e) => {
@@ -3020,7 +3026,7 @@ $("#invia-oracle").addEventListener("click", suCap((c) => {
   controllaCapitolati(c, async () => {
     const cli = destinatarioOracle(c), attesi = attesiOracle(c), prezzo = c.out.prezzo;
     const pacco = { v: 1, doc, off: S.off.id, cli: [cli.nome, cli.codice].filter(Boolean).join(" · "), cliCod: cli.codice, cliNome: cli.nome, rif: S.off.nome || "", cap: c.nome, quando: Date.now(),
-      totale: Math.round(attesi.reduce((a, b) => a + b, 0) * 100) / 100, prezzi: prezzo, formato: c.out.formato, attesi: attesi.length === righe.length ? attesi : null,
+      totale: attesi.includes(null) ? null : Math.round(attesi.reduce((a, b) => a + b, 0) * 100) / 100, prezzi: prezzo, formato: c.out.formato, attesi: attesi.length === righe.length ? attesi : null,
       rifCli: rifOracle(c, prezzo), note: $("#export-note").value.trim() || c.noteOracle || noteOracle(c), righe };
     try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
     catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
