@@ -2675,6 +2675,12 @@ function disegnaGmv(c, rc) {
 
 /* --- Esportazione per Oracle (un foglio per capitolo) --- */
 const datiOracle = (c) => righeOracle(c, opzCap(c));
+/* Riferimento del capitolo: vendita OF_TE26034164_FIRE (come nell'informativa, con _V2 dalla revisione 2), acquisto AN_TLM_FIRE. "" se manca il numero TE. */
+function rifOracle(c, prezzo = "vendita") {
+  const sigla = (infCap(c).sigla || c.nome).toUpperCase(), te = campiRif(S.off).rif;
+  if (prezzo === "acquisto") return `AN_TLM_${sigla}`;
+  return te ? `OF_${te}${versDi(S.off) > 1 ? `_V${versDi(S.off)}` : ""}_${sigla}` : "";
+}
 /* Note da incollare nell'offerta Oracle: sigla del capitolo (come nell'informativa) e riferimento dell'offerta. */
 function noteOracle(c) {
   const sigla = (infCap(c).sigla || c.nome).toUpperCase(), te = campiRif(S.off).rif || "TE…";
@@ -3014,7 +3020,8 @@ $("#invia-oracle").addEventListener("click", suCap((c) => {
   controllaCapitolati(c, async () => {
     const cli = destinatarioOracle(c), attesi = attesiOracle(c), prezzo = c.out.prezzo;
     const pacco = { v: 1, doc, off: S.off.id, cli: [cli.nome, cli.codice].filter(Boolean).join(" · "), cliCod: cli.codice, cliNome: cli.nome, rif: S.off.nome || "", cap: c.nome, quando: Date.now(),
-      totale: Math.round(attesi.reduce((a, b) => a + b, 0) * 100) / 100, prezzi: prezzo, formato: c.out.formato, attesi: attesi.length === righe.length ? attesi : null, righe };
+      totale: Math.round(attesi.reduce((a, b) => a + b, 0) * 100) / 100, prezzi: prezzo, formato: c.out.formato, attesi: attesi.length === righe.length ? attesi : null,
+      rifCli: rifOracle(c, prezzo), note: $("#export-note").value.trim() || c.noteOracle || noteOracle(c), righe };
     try { await navigator.clipboard.writeText("OFFERTE-ORACLE " + JSON.stringify(pacco)); }
     catch { return toast("Il browser non permette di copiare: usa “Scarica Excel”."); }
     if (!doc) attesaOracle({ off: S.off.id, cap: c.nome, prezzi: prezzo, quando: pacco.quando });

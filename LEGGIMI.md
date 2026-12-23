@@ -216,6 +216,7 @@ Il repository può essere pubblico: `firebase-config.js` non è un segreto. I da
 8. **Esporta per Oracle**: un foglio "Sheet1" per capitolo (Excel, CSV o copia). Dal **Riepilogo** scarichi quelli di tutti i capitoli.
    - **Acquisto / Vendita**: Acquisto seleziona da solo Sconti (offerta intestata a Telmotor L5, senza cartellino), Vendita seleziona Prezzi netti
      (sostituiscono il cartellino del cliente). Si può forzare a mano. Ogni capitolo ha due numeri Oracle, uno per l'acquisto e uno per la vendita.
+   - Con le righe partono anche il **Numero Ordine Cliente** (vendita: OF_TE…_FIRE come nell'informativa; acquisto: AN_TLM_FIRE) e le **Note di Coda** (il testo di “Note per Oracle”).
    - **Crea / Aggiorna offerta in Oracle** (in prova): le righe passano dagli appunti al preferito “Offerta Oracle”, da cliccare in Oracle a ogni pagina.
      Senza numero si crea un'offerta nuova (il cliente si cerca dal codice) e il numero torna nel capitolo; con il numero si riapre quell'offerta, che va svuotata prima di rimettere le righe.
      Creazione, eliminazione delle righe e “Importa Righe” li confermi sempre tu. Duplicando un'offerta o un capitolo il numero Oracle non si copia.
